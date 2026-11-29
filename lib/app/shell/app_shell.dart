@@ -68,7 +68,23 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _checkReminders();
+    if (state == AppLifecycleState.resumed) {
+      _checkReminders();
+      _syncOnResume();
+    }
+  }
+
+  /// 切回前台立即同步；10 秒内刚同步过则跳过，避免频繁请求。
+  Future<void> _syncOnResume() async {
+    if (!mounted) return;
+    final SyncController sync = context.read<SyncController>();
+    if (!sync.isLoggedIn || sync.busy) return;
+    final DateTime? last = sync.lastSyncedAt;
+    if (last != null &&
+        DateTime.now().difference(last) < const Duration(seconds: 10)) {
+      return;
+    }
+    await sync.syncNow();
   }
 
   /// 启动 3 秒后自动同步一次（仅登录态，失败静默）。
