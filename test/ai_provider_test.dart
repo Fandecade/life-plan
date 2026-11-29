@@ -35,6 +35,11 @@ void main() {
       return http.Response(
         jsonEncode(<String, dynamic>{
           'model': 'deepseek-chat',
+          'usage': <String, dynamic>{
+            'prompt_tokens': 100,
+            'completion_tokens': 20,
+            'total_tokens': 120,
+          },
           'choices': <dynamic>[
             <String, dynamic>{
               'message': <String, dynamic>{
@@ -85,6 +90,9 @@ void main() {
     );
     expect(captured.body, contains('"tools"'));
     expect(result.model, 'deepseek-chat');
+    expect(result.promptTokens, 100);
+    expect(result.completionTokens, 20);
+    expect(result.totalTokens, 120);
     expect(result.toolCalls.single.name, 'list_tasks');
     expect(result.toolCalls.single.arguments['limit'], 5);
   });

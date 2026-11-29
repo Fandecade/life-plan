@@ -104,6 +104,13 @@ class AnthropicProvider implements AiProvider {
       content: text.toString().trim(),
       toolCalls: calls,
       model: '${json['model'] ?? config.model}',
+      promptTokens:
+          (((json['usage'] as Map?)?['input_tokens']) as num?)?.toInt() ?? 0,
+      completionTokens:
+          (((json['usage'] as Map?)?['output_tokens']) as num?)?.toInt() ?? 0,
+      totalTokens:
+          ((((json['usage'] as Map?)?['input_tokens']) as num?)?.toInt() ?? 0) +
+          ((((json['usage'] as Map?)?['output_tokens']) as num?)?.toInt() ?? 0),
     );
   }
 

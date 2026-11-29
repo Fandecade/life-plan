@@ -360,16 +360,30 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
           constraints: const BoxConstraints(maxWidth: 720),
           child: AppCard(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            child: user
-                ? SelectableText(
-                    message.content,
-                    style: context.texts.bodyMedium,
-                  )
-                : MarkdownBody(
-                    data: message.content,
-                    selectable: true,
-                    styleSheet: _markdownStyle(context, palette),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                user
+                    ? SelectableText(
+                        message.content,
+                        style: context.texts.bodyMedium,
+                      )
+                    : MarkdownBody(
+                        data: message.content,
+                        selectable: true,
+                        styleSheet: _markdownStyle(context, palette),
+                      ),
+                if (!user && message.totalTokens > 0) ...<Widget>[
+                  const SizedBox(height: 6),
+                  Text(
+                    '↑${message.promptTokens} ↓${message.completionTokens} · Σ${message.totalTokens} tokens',
+                    style: context.texts.labelSmall?.copyWith(
+                      color: palette.textTertiary,
+                    ),
                   ),
+                ],
+              ],
+            ),
           ),
         ),
       ),

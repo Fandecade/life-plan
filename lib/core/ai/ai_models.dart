@@ -195,6 +195,9 @@ class AiMessage {
     this.toolCalls = const <AiToolCall>[],
     this.toolCallId,
     this.name,
+    this.promptTokens = 0,
+    this.completionTokens = 0,
+    this.totalTokens = 0,
   });
 
   final String role;
@@ -202,6 +205,11 @@ class AiMessage {
   final List<AiToolCall> toolCalls;
   final String? toolCallId;
   final String? name;
+
+  /// 本条回复消耗的 token（含工具循环累加）；仅助手消息使用。
+  final int promptTokens;
+  final int completionTokens;
+  final int totalTokens;
 
   factory AiMessage.system(String content) =>
       AiMessage(role: 'system', content: content);
@@ -244,12 +252,21 @@ class AiMessage {
   Map<String, dynamic> toJson() => <String, dynamic>{
     'role': role,
     'content': content,
+    if (promptTokens > 0) 'promptTokens': promptTokens,
+    if (completionTokens > 0) 'completionTokens': completionTokens,
+    if (totalTokens > 0) 'totalTokens': totalTokens,
   };
 
   static AiMessage? fromJson(Map<String, dynamic> json) {
     final String role = '${json['role'] ?? ''}';
     if (role != 'user' && role != 'assistant') return null;
-    return AiMessage(role: role, content: '${json['content'] ?? ''}');
+    return AiMessage(
+      role: role,
+      content: '${json['content'] ?? ''}',
+      promptTokens: (json['promptTokens'] as num?)?.toInt() ?? 0,
+      completionTokens: (json['completionTokens'] as num?)?.toInt() ?? 0,
+      totalTokens: (json['totalTokens'] as num?)?.toInt() ?? 0,
+    );
   }
 }
 
@@ -280,11 +297,19 @@ class AiChatResult {
     required this.content,
     required this.toolCalls,
     this.model = '',
+    this.promptTokens = 0,
+    this.completionTokens = 0,
+    this.totalTokens = 0,
   });
 
   final String content;
   final List<AiToolCall> toolCalls;
   final String model;
+
+  /// 本次请求的 token 用量（不同协议字段不同，统一到这里）。
+  final int promptTokens;
+  final int completionTokens;
+  final int totalTokens;
 }
 
 class AiException implements Exception {

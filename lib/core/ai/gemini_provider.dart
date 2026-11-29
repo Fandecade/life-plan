@@ -140,6 +140,18 @@ class GeminiProvider implements AiProvider {
       content: text.toString().trim(),
       toolCalls: calls,
       model: '${json['modelVersion'] ?? config.model}',
+      promptTokens:
+          (((json['usageMetadata'] as Map?)?['promptTokenCount']) as num?)
+              ?.toInt() ??
+          0,
+      completionTokens:
+          (((json['usageMetadata'] as Map?)?['candidatesTokenCount']) as num?)
+              ?.toInt() ??
+          0,
+      totalTokens:
+          (((json['usageMetadata'] as Map?)?['totalTokenCount']) as num?)
+              ?.toInt() ??
+          0,
     );
   }
 

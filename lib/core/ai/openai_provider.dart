@@ -176,6 +176,13 @@ class OpenAiCompatibleProvider implements AiProvider {
       content: content,
       toolCalls: calls,
       model: '${json['model'] ?? config.model}',
+      promptTokens:
+          (((json['usage'] as Map?)?['prompt_tokens']) as num?)?.toInt() ?? 0,
+      completionTokens:
+          (((json['usage'] as Map?)?['completion_tokens']) as num?)?.toInt() ??
+          0,
+      totalTokens:
+          (((json['usage'] as Map?)?['total_tokens']) as num?)?.toInt() ?? 0,
     );
   }
 

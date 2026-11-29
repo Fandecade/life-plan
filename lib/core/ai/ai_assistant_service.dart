@@ -66,6 +66,9 @@ class AiAssistantService extends ChangeNotifier {
       ];
 
       String content = '';
+      int promptTokens = 0;
+      int completionTokens = 0;
+      int totalTokens = 0;
       for (int round = 0; round < 5; round++) {
         final AiChatResult result = await _settings.provider.complete(
           config: _settings.config,
@@ -73,6 +76,9 @@ class AiAssistantService extends ChangeNotifier {
           messages: messages,
           tools: _tools.specs,
         );
+        promptTokens += result.promptTokens;
+        completionTokens += result.completionTokens;
+        totalTokens += result.totalTokens;
 
         if (result.toolCalls.isEmpty) {
           content = result.content.trim();
@@ -105,7 +111,13 @@ class AiAssistantService extends ChangeNotifier {
       if (content.isEmpty) {
         content = '我已读取相关数据，但这次没有生成结论。可以换一种问法，或让我先给你一个分析框架。';
       }
-      final AiMessage reply = AiMessage.assistant(content);
+      final AiMessage reply = AiMessage(
+        role: 'assistant',
+        content: content,
+        promptTokens: promptTokens,
+        completionTokens: completionTokens,
+        totalTokens: totalTokens,
+      );
       await _settings.appendMessages(<AiMessage>[AiMessage.user(input), reply]);
       return reply;
     } finally {
