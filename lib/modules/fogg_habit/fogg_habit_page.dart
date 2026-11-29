@@ -10,6 +10,7 @@ import '../../core/utils/date_utils.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/app_chip.dart';
+import '../../core/widgets/app_sheet.dart';
 import '../../core/widgets/confirm_dialog.dart';
 import '../../core/widgets/state_views.dart';
 import 'habit_action_line_dialog.dart';
@@ -173,12 +174,34 @@ class _FoggHabitPageState extends State<FoggHabitPage> {
 
   List<Widget> _allWidgets(BuildContext context, List<FoggHabit> habits) {
     if (habits.isEmpty) return <Widget>[_emptyState(context)];
-    return <Widget>[
+    final Map<String, List<FoggHabit>> groups = <String, List<FoggHabit>>{};
+    for (final FoggHabit habit in habits) {
+      final String key = habit.aspiration.trim().isEmpty
+          ? '未写愿望'
+          : habit.aspiration.trim();
+      groups.putIfAbsent(key, () => <FoggHabit>[]).add(habit);
+    }
+    final List<Widget> widgets = <Widget>[
       SectionHeader(title: '全部习惯 · ${habits.length}'),
       const SizedBox(height: AppSpacing.sm),
-      for (final FoggHabit habit in habits)
-        _habitCard(context, habit, dimmed: !habit.isActive),
     ];
+    for (final MapEntry<String, List<FoggHabit>> group in groups.entries) {
+      if (groups.length > 1) {
+        widgets.add(
+          Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 6),
+            child: Text(
+              '愿望：${group.key} · ${group.value.length} 个',
+              style: context.texts.labelSmall,
+            ),
+          ),
+        );
+      }
+      for (final FoggHabit habit in group.value) {
+        widgets.add(_habitCard(context, habit, dimmed: !habit.isActive));
+      }
+    }
+    return widgets;
   }
 
   List<Widget> _actionLineWidgets(
@@ -428,6 +451,15 @@ class _FoggHabitPageState extends State<FoggHabitPage> {
                 ),
               ),
             ],
+            if (_missSummary(habit).isNotEmpty) ...<Widget>[
+              const SizedBox(height: 2),
+              Text(
+                _missSummary(habit),
+                style: context.texts.labelSmall?.copyWith(
+                  color: palette.textTertiary,
+                ),
+              ),
+            ],
             if (habit.aspiration.trim().isNotEmpty) ...<Widget>[
               const SizedBox(height: 2),
               Text('愿望：${habit.aspiration}', style: context.texts.labelSmall),
@@ -559,6 +591,12 @@ class _FoggHabitPageState extends State<FoggHabitPage> {
           height: 38,
           child: Text('调整配方', style: context.texts.bodyMedium),
         ),
+        if (!context.read<HabitService>().isDoneToday(habit))
+          PopupMenuItem<String>(
+            value: 'miss',
+            height: 38,
+            child: Text('今天没做到（记录原因）', style: context.texts.bodyMedium),
+          ),
         PopupMenuItem<String>(
           value: 'chainNext',
           height: 38,
@@ -597,6 +635,8 @@ class _FoggHabitPageState extends State<FoggHabitPage> {
     switch (action) {
       case 'edit':
         await showHabitRecipeDialog(context, habit: habit);
+      case 'miss':
+        await _logMiss(habit);
       case 'chainNext':
         await showHabitRecipeDialog(
           context,
@@ -666,6 +706,76 @@ class _FoggHabitPageState extends State<FoggHabitPage> {
     await context.read<HabitRecipeVersionRepository>().softDelete(version.id);
     if (!mounted) return;
     _toast('已删除 v${version.revision} 配方记录');
+  }
+
+  /// 记录「今天没做到」的原因（P/A/M），并给出对应调整建议。
+  Future<void> _logMiss(FoggHabit habit) async {
+    final String? reason = await showAppSheet<String>(
+      context,
+      builder: (BuildContext sheetContext) => AppSheetContent(
+        title: '今天为什么没做到？',
+        actions: <Widget>[
+          AppGhostButton(
+            label: '取消',
+            onPressed: () => Navigator.of(sheetContext).pop(),
+          ),
+        ],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              '按 P → A → M 排查，不怪意志力。',
+              style: sheetContext.texts.bodySmall,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: <Widget>[
+                for (final (String, String) item in <(String, String)>[
+                  ('prompt', 'P · 提示没来（锚点变了）'),
+                  ('ability', 'A · 太难（行为变大了）'),
+                  ('motivation', 'M · 不想做（状态低）'),
+                ])
+                  AppChip(
+                    label: item.$2,
+                    dense: true,
+                    onTap: () => Navigator.of(sheetContext).pop(item.$1),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    if (reason == null || !mounted) return;
+    await context.read<HabitLogRepository>().logMiss(
+      habit.id,
+      context.read<HabitService>().todayKey,
+      reason,
+    );
+    if (!mounted) return;
+    _toast(
+      switch (reason) {
+        'ability' => '已记录：先把「${habit.tinyBehavior}」再缩小一点',
+        'motivation' => '已记录：动机像天气，先保住锚点',
+        _ => '已记录：先检查锚点「${habit.anchorPrompt}」是否还稳定',
+      },
+    );
+  }
+
+  /// 近 30 天「没做到」原因分布；无记录时为空串。
+  String _missSummary(FoggHabit habit) {
+    final Map<String, int> counts = context
+        .watch<HabitLogRepository>()
+        .missReasons(habit.id);
+    final int total = counts.values.fold<int>(
+      0,
+      (int sum, int value) => sum + value,
+    );
+    if (total == 0) return '';
+    return '未做到（30 天）：P ${counts['prompt']} · '
+        'A ${counts['ability']} · M ${counts['motivation']}';
   }
 
   /// 向上扩展：稳固后小幅加量，仍保持可完成。

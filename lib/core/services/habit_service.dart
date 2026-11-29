@@ -28,7 +28,7 @@ class HabitService {
   String get todayKey => AppDate.dateKey(DateTime.now());
 
   bool isDoneToday(FoggHabit habit) =>
-      logs.forDay(habit.id, todayKey) != null;
+      logs.forDay(habit.id, todayKey)?.isCompleted ?? false;
 
   bool isExtraToday(FoggHabit habit) {
     final HabitLog? log = logs.forDay(habit.id, todayKey);

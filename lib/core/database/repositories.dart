@@ -816,6 +816,49 @@ class HabitLogRepository extends JsonEntityRepository<HabitLog> {
     await softDelete(existing.id);
   }
 
+  /// 记录「今天没做到」的原因（P/A/M），用于后续排查与统计。
+  Future<HabitLog> logMiss(
+    String habitId,
+    String dateKey,
+    String reason,
+  ) async {
+    final HabitLog? existing = forDay(habitId, dateKey);
+    final HabitLog miss = existing == null
+        ? HabitLog.create(
+            habitId: habitId,
+            dateKey: dateKey,
+            isCompleted: false,
+            adjustmentNote: reason,
+          )
+        : existing.copyWith(
+            isCompleted: false,
+            adjustmentNote: reason,
+            syncStatus: SyncStatus.pendingUpdate,
+          );
+    await put(miss);
+    return miss;
+  }
+
+  /// 近 [days] 天未完成原因计数：prompt / ability / motivation。
+  Map<String, int> missReasons(String habitId, {int days = 30}) {
+    final DateTime limit = AppDate.startOfDay(
+      DateTime.now(),
+    ).subtract(Duration(days: days));
+    final Map<String, int> counts = <String, int>{
+      'prompt': 0,
+      'ability': 0,
+      'motivation': 0,
+    };
+    for (final HabitLog log in forHabit(habitId)) {
+      if (log.isCompleted) continue;
+      final DateTime day = AppDate.startOfDay(log.createdAt);
+      if (day.isBefore(limit)) continue;
+      final String key = log.adjustmentNote.trim();
+      if (counts.containsKey(key)) counts[key] = counts[key]! + 1;
+    }
+    return counts;
+  }
+
   /// 温和连续天数：今天未打卡时从昨天往前算，不显示「断签」。
   int streak(String habitId, {DateTime? now}) {
     final Set<String> dates = completedDates(habitId);

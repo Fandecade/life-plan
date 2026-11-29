@@ -204,4 +204,26 @@ void main() {
         .toList(growable: false);
     expect(children, hasLength(1));
   });
+
+  test('记录未做到原因：不影响打卡判定，可按 P/A/M 统计', () async {
+    final FoggHabit habit = await createHabit(
+      anchor: '午饭后',
+      tiny: '散步 2 分钟',
+    );
+    final HabitService service = bootstrap.habitService;
+    expect(service.isDoneToday(habit), isFalse);
+
+    final String dateKey = service.todayKey;
+    await bootstrap.habitLogs.logMiss(habit.id, dateKey, 'ability');
+    expect(service.isDoneToday(habit), isFalse, reason: '未完成日志不算打卡');
+    expect(bootstrap.habitLogs.missReasons(habit.id)['ability'], 1);
+
+    await service.checkIn(habit);
+    expect(service.isDoneToday(habit), isTrue, reason: '同一天可转为完成');
+    expect(
+      bootstrap.habitLogs.missReasons(habit.id)['ability'],
+      0,
+      reason: '转为完成后不再计入未做到',
+    );
+  });
 }
