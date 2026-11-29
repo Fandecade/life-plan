@@ -4,45 +4,10 @@ import 'sync_entity.dart';
 
 const _uuid = Uuid();
 
-/// 输出式学习的两种档位：完整四步 / 5 分钟微输出。
-enum LearningMode {
-  full('完整输出', '四步深度输出'),
-  quick('微输出', '5 分钟轻量推进');
+/// 学习计划闭环自检通过后的统一复习节点。
+const List<int> closureReviewIntervals = <int>[1, 3, 7, 15, 30];
 
-  const LearningMode(this.label, this.description);
-
-  final String label;
-  final String description;
-
-  static LearningMode fromName(Object? value) => LearningMode.values.firstWhere(
-    (mode) => mode.name == value,
-    orElse: () => LearningMode.full,
-  );
-}
-
-/// 五类学习目标，决定系统加载哪套方法论步骤流与复习间隔。
-enum LearningType {
-  declarative('陈述性知识', '概念 · 费曼', true),
-  procedural('程序性知识', '实操 · 刻意练习', false),
-  project('项目式学习', '项目式', false),
-  language('语言学习', '语言', false),
-  custom('自定义输出', '自定义', true);
-
-  const LearningType(this.label, this.tag, this.supportsQuick);
-
-  final String label;
-  final String tag;
-
-  /// 是否提供 5 分钟轻量微输出档（规格仅陈述性知识与自定义支持）。
-  final bool supportsQuick;
-
-  static LearningType fromName(Object? value) => LearningType.values.firstWhere(
-    (type) => type.name == value,
-    orElse: () => LearningType.declarative,
-  );
-}
-
-/// 一次学习推进会话：只存步骤进度、简要记录、卡点与外部链接。
+/// 一次学习推进会话：步骤进度、输出记录、卡点与外部链接。
 class LearningSession extends SyncEntity {
   const LearningSession({
     required super.id,
@@ -50,15 +15,11 @@ class LearningSession extends SyncEntity {
     required super.updatedAt,
     required this.actionItemId,
     this.title = '',
-    this.learningType = LearningType.declarative,
-    this.mode = LearningMode.full,
     this.planId = '',
     this.phaseId = '',
     this.stepId = '',
     this.stepOutputsJson = '[]',
     this.closureJson = '{}',
-    this.stepsDataJson = '{}',
-    this.currentStepIndex = 0,
     this.elapsedSeconds = 0,
     this.isFinished = false,
     this.completedAt,
@@ -70,8 +31,7 @@ class LearningSession extends SyncEntity {
 
   /// 会话标题：无任务学习时直接使用；有任务时为空，回退到任务标题。
   final String title;
-  final LearningType learningType;
-  final LearningMode mode;
+
 
   /// 关联的 P0 学习计划；旧会话为空。
   final String planId;
@@ -83,8 +43,7 @@ class LearningSession extends SyncEntity {
 
   /// 闭环记录：自检结果、错因、二次输出、迁移结果。
   final String closureJson;
-  final String stepsDataJson;
-  final int currentStepIndex;
+
 
   /// 该会话累计的真实学习秒数（由学习计时器写入，不含暂停时间）。
   final int elapsedSeconds;
@@ -94,8 +53,6 @@ class LearningSession extends SyncEntity {
   factory LearningSession.create({
     required String actionItemId,
     String title = '',
-    LearningType learningType = LearningType.declarative,
-    LearningMode mode = LearningMode.full,
   }) {
     final now = DateTime.now();
     return LearningSession(
@@ -104,22 +61,16 @@ class LearningSession extends SyncEntity {
       updatedAt: now,
       actionItemId: actionItemId,
       title: title,
-      learningType: learningType,
-      mode: mode,
     );
   }
 
   LearningSession copyWith({
     String? title,
-    LearningType? learningType,
-    LearningMode? mode,
     String? planId,
     String? phaseId,
     String? stepId,
     String? stepOutputsJson,
     String? closureJson,
-    String? stepsDataJson,
-    int? currentStepIndex,
     int? elapsedSeconds,
     bool? isFinished,
     DateTime? completedAt,
@@ -135,15 +86,11 @@ class LearningSession extends SyncEntity {
       updatedAt: updatedAt ?? DateTime.now(),
       actionItemId: actionItemId,
       title: title ?? this.title,
-      learningType: learningType ?? this.learningType,
-      mode: mode ?? this.mode,
       planId: planId ?? this.planId,
       phaseId: phaseId ?? this.phaseId,
       stepId: stepId ?? this.stepId,
       stepOutputsJson: stepOutputsJson ?? this.stepOutputsJson,
       closureJson: closureJson ?? this.closureJson,
-      stepsDataJson: stepsDataJson ?? this.stepsDataJson,
-      currentStepIndex: currentStepIndex ?? this.currentStepIndex,
       elapsedSeconds: elapsedSeconds ?? this.elapsedSeconds,
       isFinished: isFinished ?? this.isFinished,
       completedAt: clearCompletedAt ? null : (completedAt ?? this.completedAt),
@@ -157,15 +104,11 @@ class LearningSession extends SyncEntity {
     ...baseToJson(),
     'actionItemId': actionItemId,
     'title': title,
-    'learningType': learningType.name,
-    'mode': mode.name,
     'planId': planId,
     'phaseId': phaseId,
     'stepId': stepId,
     'stepOutputsJson': stepOutputsJson,
     'closureJson': closureJson,
-    'stepsDataJson': stepsDataJson,
-    'currentStepIndex': currentStepIndex,
     'elapsedSeconds': elapsedSeconds,
     'isFinished': isFinished,
     'completedAt': completedAt?.toIso8601String(),
@@ -178,15 +121,11 @@ class LearningSession extends SyncEntity {
       updatedAt: parseDate(json['updatedAt']),
       actionItemId: json['actionItemId'] as String? ?? '',
       title: json['title'] as String? ?? '',
-      learningType: LearningType.fromName(json['learningType']),
-      mode: LearningMode.fromName(json['mode']),
       planId: json['planId'] as String? ?? '',
       phaseId: json['phaseId'] as String? ?? '',
       stepId: json['stepId'] as String? ?? '',
       stepOutputsJson: json['stepOutputsJson'] as String? ?? '[]',
       closureJson: json['closureJson'] as String? ?? '{}',
-      stepsDataJson: json['stepsDataJson'] as String? ?? '{}',
-      currentStepIndex: (json['currentStepIndex'] as num?)?.toInt() ?? 0,
       elapsedSeconds: (json['elapsedSeconds'] as num?)?.toInt() ?? 0,
       isFinished: json['isFinished'] as bool? ?? false,
       completedAt: parseNullableDate(json['completedAt']),
@@ -211,6 +150,18 @@ enum ReviewOutcome {
         (outcome) => outcome.name == value,
         orElse: () => ReviewOutcome.vague,
       );
+}
+
+/// 主动回忆结果决定下一次复习间隔：顺畅 ×2（上限 60 天）、模糊保持、遗忘回到 1 天。
+int nextIntervalDays(int current, ReviewOutcome outcome) {
+  switch (outcome) {
+    case ReviewOutcome.smooth:
+      return (current * 2).clamp(1, 60);
+    case ReviewOutcome.vague:
+      return current.clamp(1, 60);
+    case ReviewOutcome.forgotten:
+      return 1;
+  }
 }
 
 /// 间隔复习提醒（1 / 3 / 7 / 15 / 30 天等）。

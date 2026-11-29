@@ -475,27 +475,14 @@ class _PlanDetailPage extends StatelessWidget {
         (LearningStep step) => step.status != LearningStepStatus.done,
         orElse: () => phase.steps.first,
       );
-      final LearningDraft draft = LearningDraft.custom(
-        type: LearningType.custom,
-        steps: phase.steps
-            .map(
-              (LearningStep step) =>
-                  LearningStepSeed(title: step.title, content: ''),
-            )
-            .toList(growable: false),
+      session = LearningSession.create(
+        actionItemId: plan.taskId ?? 'plan-${plan.id}',
+        title: '${plan.title} · ${phase.title}',
+      ).copyWith(
+        planId: plan.id,
+        phaseId: phase.id,
+        stepId: first.id,
       );
-      session =
-          LearningSession.create(
-            actionItemId: plan.taskId ?? 'plan-${plan.id}',
-            title: '${plan.title} · ${phase.title}',
-            learningType: LearningType.custom,
-            mode: LearningMode.full,
-          ).copyWith(
-            planId: plan.id,
-            phaseId: phase.id,
-            stepId: first.id,
-            stepsDataJson: draft.encode(),
-          );
       await sessions.put(session);
     }
     if (plan.status != LearningPlanStatus.inProgress) {

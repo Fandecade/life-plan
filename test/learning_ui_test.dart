@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/gestures.dart';
@@ -19,35 +20,54 @@ void main() {
     learningTask = bootstrap.actions.all.firstWhere(
       (ActionItem item) => item.executionMode == ExecutionMode.outputLearning,
     );
-    // 预置一个草稿会话，便于直接验证沉浸引导流（避免 widget 测试等待真实 I/O）。
-    await bootstrap.learningSessions.startFor(
-      learningTask,
-      type: LearningType.declarative,
+    // 预置一个进行中的会话，用于验证草稿卡片与右键取消。
+    await bootstrap.learningSessions.put(
+      LearningSession.create(
+        actionItemId: learningTask.id,
+        title: learningTask.title,
+      ),
     );
 
-    // 另一个没有会话的输出式学习任务，用于验证「先选方法再开始」。
+    // 另一个没有会话的输出式学习任务，用于验证「开始学习 → 新建计划」。
     secondTask = await bootstrap.actions.create(
       title: '读《复盘的方法》引言',
       capabilityId: learningTask.capabilityId,
       executionMode: ExecutionMode.outputLearning,
     );
 
-    // 预置一条已归档成果，用于验证成果库的分步骤折叠展示。
-    final LearningSession archived =
-        await bootstrap.learningSessions.startFor(
-      secondTask,
-      type: LearningType.declarative,
+    // 预置一条已归档成果（计划步骤 + 步骤输出），用于验证成果库分块展示。
+    final LearningPlan archivedPlan = LearningPlan.create(
+      title: secondTask.title,
+      taskId: secondTask.id,
+      status: LearningPlanStatus.completed,
+      phases: <LearningPhase>[
+        LearningPhase.create(
+          title: '阶段一',
+          steps: <LearningStep>[LearningStep.create(title: '课前/读前设问')],
+        ),
+      ],
     );
-    final LearningDraft archivedDraft = LearningDraft.initial(
-      LearningType.declarative,
-    )
-        .withActiveText('第一次要点\n第二次要点')
-        .withActiveIndex(1)
-        .withActiveText('与旧知识的连接')
-        .copyWith(blocker: '边界不清', link: 'https://example.com/note');
-    await bootstrap.learningSessions.finish(
-      archived.copyWith(stepsDataJson: archivedDraft.encode()),
+    await bootstrap.learningPlans.put(archivedPlan);
+    final LearningStep archivedStep = archivedPlan.phases.first.steps.first;
+    final LearningSession archived = LearningSession.create(
+      actionItemId: secondTask.id,
+      title: secondTask.title,
+    ).copyWith(
+      planId: archivedPlan.id,
+      phaseId: archivedPlan.phases.first.id,
+      stepId: archivedStep.id,
+      stepOutputsJson: jsonEncode(<Map<String, dynamic>>[
+        <String, dynamic>{
+          'stepId': archivedStep.id,
+          'output': '第一次要点',
+          'blockers': '边界不清',
+          'link': 'https://example.com/note',
+        },
+      ]),
+      isFinished: true,
+      completedAt: DateTime(2026, 11, 20),
     );
+    await bootstrap.learningSessions.put(archived);
   });
 
   tearDownAll(() async {

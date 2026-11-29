@@ -20,18 +20,18 @@ void main() {
     }
   });
 
-  test('完成学习后按类型生成 1/3/7/15/30 天复习提醒', () async {
+  test('完成学习后按统一节点生成 1/3/7/15/30 天复习提醒', () async {
     final ActionItem item = bootstrap.actions.all.first;
-    final LearningSession session = await bootstrap.learningSessions.startFor(
-      item,
-      type: LearningType.declarative,
+    final LearningSession session = LearningSession.create(
+      actionItemId: item.id,
+      title: item.title,
     );
+    await bootstrap.learningSessions.put(session);
 
     final List<LearningReview> reviews =
-        await bootstrap.learningReviews.scheduleFor(
+        await bootstrap.learningReviews.scheduleIntervals(
       sessionId: session.id,
       actionItemId: item.id,
-      type: LearningType.declarative,
       base: DateTime(2026, 11, 22),
     );
 
@@ -50,10 +50,9 @@ void main() {
   test('主动回忆结果决定下一次间隔：顺畅翻倍、遗忘回到 1 天', () async {
     final ActionItem item = bootstrap.actions.all.first;
     final List<LearningReview> reviews =
-        await bootstrap.learningReviews.scheduleFor(
+        await bootstrap.learningReviews.scheduleIntervals(
       sessionId: 'session-x',
       actionItemId: item.id,
-      type: LearningType.procedural,
       base: DateTime(2026, 11, 22),
     );
 

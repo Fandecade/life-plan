@@ -235,7 +235,7 @@ class _OutputLearningPageState extends State<OutputLearningPage> {
         _taskCard(
           context,
           title: task.title,
-          type: null,
+          scenario: null,
           meta: '未开始 · 点击选择学习方法',
           actionLabel: '开始',
           onTap: () => _startOrContinue(task),
@@ -272,7 +272,9 @@ class _OutputLearningPageState extends State<OutputLearningPage> {
         _taskCard(
           context,
           title: task.title,
-          type: session?.learningType,
+          scenario: session == null
+              ? null
+              : _recordOf(context, session, task).scenario,
           meta: '${reviewDueLabel(review)} · 间隔 ${review.intervalDays} 天',
           actionLabel: '开始回忆',
           onTap: () => setState(() => _activeReviewId = review.id),
@@ -310,7 +312,7 @@ class _OutputLearningPageState extends State<OutputLearningPage> {
           child: _taskCard(
             context,
             title: task.title,
-            type: session.learningType,
+            scenario: record.scenario,
             meta:
                 '${record.progressLabel()} · 更新于 ${AppDate.friendlyDay(session.updatedAt)} ${AppDate.timeLabel(session.updatedAt)}',
             actionLabel: '继续',
@@ -348,7 +350,7 @@ class _OutputLearningPageState extends State<OutputLearningPage> {
         _taskCard(
           context,
           title: task.title,
-          type: session.learningType,
+          scenario: record.scenario,
           meta: '${AppDate.monthDayLabel(date)} 完成 · ${record.summary()}',
           actionLabel: '查看',
           onTap: () => _showArchive(session, task, record),
@@ -361,14 +363,14 @@ class _OutputLearningPageState extends State<OutputLearningPage> {
   Widget _taskCard(
     BuildContext context, {
     required String title,
-    required LearningType? type,
+    required LearningScenario? scenario,
     required String meta,
     required String actionLabel,
     required VoidCallback onTap,
   }) {
-    final Color tone = type == null
+    final Color tone = scenario == null
         ? context.palette.textTertiary
-        : LearningVisuals.toneOf(type);
+        : LearningVisuals.toneOf(scenario);
     return AppCard(
       margin: const EdgeInsets.only(bottom: AppSpacing.sm),
       padding: const EdgeInsets.fromLTRB(
@@ -405,9 +407,9 @@ class _OutputLearningPageState extends State<OutputLearningPage> {
                   runSpacing: 4,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: <Widget>[
-                    if (type != null)
+                    if (scenario != null)
                       AppChip(
-                        label: type.tag,
+                        label: scenario.label,
                         dense: true,
                         filled: true,
                         color: tone,
@@ -727,7 +729,7 @@ class _ArchiveDialogState extends State<_ArchiveDialog> {
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = context.palette;
-    final Color tone = LearningVisuals.toneOf(widget.session.learningType);
+    final Color tone = LearningVisuals.toneOf(widget.record.scenario);
 
     return AppSheetContent(
       title: '输出成果',
@@ -735,7 +737,7 @@ class _ArchiveDialogState extends State<_ArchiveDialog> {
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           AppChip(
-            label: widget.session.learningType.tag,
+            label: widget.record.scenario.label,
             dense: true,
             filled: true,
             color: tone,
@@ -771,6 +773,7 @@ class _ArchiveDialogState extends State<_ArchiveDialog> {
               session: widget.session,
               task: widget.task,
               link: widget.record.link,
+              scenario: widget.record.scenario,
             );
             if (artifact == null || !context.mounted) return;
             ScaffoldMessenger.of(context).showSnackBar(

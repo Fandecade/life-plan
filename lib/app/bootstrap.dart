@@ -153,6 +153,7 @@ class AppBootstrap {
       blocks: timeBlocks,
       capabilities: capabilities,
       sessions: learningSessions,
+      learningPlans: learningPlans,
       learningReviews: learningReviews,
       habits: foggHabits,
       habitLogs: habitLogs,
@@ -256,6 +257,7 @@ class AppBootstrap {
       sessions: learningSessions,
       plans: learningPlans,
       actions: actions,
+      rawSessions: db.learningSessions,
       settings: db.settings,
     );
 

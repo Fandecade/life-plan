@@ -40,8 +40,7 @@ class _LearningReviewFlowState extends State<LearningReviewFlow> {
   bool _mastered = false;
   bool _canPromote = false;
 
-  LearningType get _type =>
-      widget.session?.learningType ?? LearningType.declarative;
+  LearningScenario get _scenario => _record.scenario;
 
   LearningRecord get _record {
     final LearningSession? session = widget.session;
@@ -65,7 +64,7 @@ class _LearningReviewFlowState extends State<LearningReviewFlow> {
     if (!mounted) return;
 
     final List<LearningReview> all = repo.forActionItem(widget.task.id);
-    final bool mastered = LearningMastery.isMastered(_type, all);
+    final bool mastered = LearningMastery.isMastered(_scenario, all);
     final bool canPromote = LearningMastery.canPromoteEarly(all);
     if (mastered) {
       await _completeTask();
@@ -149,7 +148,7 @@ class _LearningReviewFlowState extends State<LearningReviewFlow> {
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = context.palette;
-    final Color tone = LearningVisuals.toneOf(_type);
+    final Color tone = LearningVisuals.toneOf(_scenario);
 
     return Column(
       children: <Widget>[
@@ -170,7 +169,12 @@ class _LearningReviewFlowState extends State<LearningReviewFlow> {
               const SizedBox(width: AppSpacing.xs),
               Text('间隔复习', style: context.texts.titleMedium),
               const SizedBox(width: AppSpacing.sm),
-              AppChip(label: _type.tag, dense: true, filled: true, color: tone),
+              AppChip(
+                label: _scenario.label,
+                dense: true,
+                filled: true,
+                color: tone,
+              ),
             ],
           ),
         ),

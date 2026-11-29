@@ -383,58 +383,7 @@ class LearningSessionRepository extends JsonEntityRepository<LearningSession> {
       .where((LearningSession session) => session.isFinished)
       .toList(growable: false);
 
-  /// 为任务开启一次新会话；已有未完成会话时直接复用。
-  Future<LearningSession> startFor(
-    ActionItem item, {
-    LearningType type = LearningType.declarative,
-    LearningMode mode = LearningMode.full,
-    LearningDraft? draft,
-  }) async {
-    final LearningSession? existing = inProgressFor(item.id);
-    if (existing != null) return existing;
-
-    final LearningDraft next = draft ?? LearningDraft.initial(type, mode: mode);
-    final LearningSession session = LearningSession.create(
-      actionItemId: item.id,
-      learningType: type,
-      mode: mode,
-    ).copyWith(stepsDataJson: next.encode());
-    await put(session);
-    return session;
   }
-
-  /// 开启一次「不配对任务」的学习；actionItemId 使用合成 id，
-  /// 仅用于复习节点与时间块关联，不进入任务池。
-  Future<LearningSession> startStandalone({
-    required String title,
-    LearningType type = LearningType.declarative,
-    LearningMode mode = LearningMode.full,
-    LearningDraft? draft,
-  }) async {
-    final LearningDraft next = draft ?? LearningDraft.initial(type, mode: mode);
-    final String syntheticId =
-        'standalone-${DateTime.now().microsecondsSinceEpoch}';
-    final LearningSession session = LearningSession.create(
-      actionItemId: syntheticId,
-      title: title.trim().isEmpty ? '独立学习' : title.trim(),
-      learningType: type,
-      mode: mode,
-    ).copyWith(stepsDataJson: next.encode());
-    await put(session);
-    return session;
-  }
-
-  Future<void> finish(LearningSession session, {LearningMode? mode}) async {
-    await put(
-      session.copyWith(
-        isFinished: true,
-        completedAt: DateTime.now(),
-        mode: mode ?? session.mode,
-        syncStatus: SyncStatus.pendingUpdate,
-      ),
-    );
-  }
-}
 
 class LearningPlanRepository extends JsonEntityRepository<LearningPlan> {
   LearningPlanRepository(Box<String> box) : super(box, LearningPlan.fromJson);
@@ -484,27 +433,6 @@ class LearningReviewRepository extends JsonEntityRepository<LearningReview> {
 
   int get pendingCount => pending.length;
 
-  /// 完成一次学习后，按类型间隔批量生成复习提醒。
-  Future<List<LearningReview>> scheduleFor({
-    required String sessionId,
-    required String actionItemId,
-    required LearningType type,
-    DateTime? base,
-  }) async {
-    final DateTime start = AppDate.startOfDay(base ?? DateTime.now());
-    final List<LearningReview> created = <LearningReview>[];
-    for (final int days in intervalsOf(type)) {
-      final LearningReview review = LearningReview.create(
-        sessionId: sessionId,
-        actionItemId: actionItemId,
-        dueDate: start.add(Duration(days: days)),
-        intervalDays: days,
-      );
-      await put(review);
-      created.add(review);
-    }
-    return created;
-  }
 
   /// 计划闭环通过后按固定节点生成复习提醒；同会话同间隔已存在时跳过。
   Future<List<LearningReview>> scheduleIntervals({

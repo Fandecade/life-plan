@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -213,13 +214,13 @@ void main() {
       title: '学习盲区任务',
       capabilityId: capability.id,
     );
-    final LearningDraft draft = LearningDraft.initial(LearningType.declarative)
-        .copyWith(blocker: '写不出适用边界，概念盲区');
     await bootstrap.learningSessions.put(
       LearningSession.create(actionItemId: task.id).copyWith(
         isFinished: true,
         completedAt: DateTime.now(),
-        stepsDataJson: draft.encode(),
+        stepOutputsJson: jsonEncode(<Map<String, dynamic>>[
+          <String, dynamic>{'output': '', 'blockers': '写不出适用边界，概念盲区'},
+        ]),
       ),
     );
 
@@ -418,15 +419,13 @@ void main() {
         completedAt: DateTime.now(),
       ),
     );
-    final LearningDraft base = LearningDraft.initial(LearningType.declarative);
-    final List<LearningStepDraft> steps =
-        List<LearningStepDraft>.from(base.fullSteps);
-    steps[2] = steps[2].copyWith(text: '用费曼讲清了边界条件');
     await bootstrap.learningSessions.put(
       LearningSession.create(actionItemId: task.id).copyWith(
         isFinished: true,
         completedAt: DateTime.now(),
-        stepsDataJson: base.copyWith(fullSteps: steps).encode(),
+        stepOutputsJson: jsonEncode(<Map<String, dynamic>>[
+          <String, dynamic>{'output': '用费曼讲清了边界条件'},
+        ]),
       ),
     );
 

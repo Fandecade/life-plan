@@ -19,23 +19,21 @@ class LearningStepRecord {
   bool get isFilled => output.trim().isNotEmpty;
 }
 
-/// 一次学习会话的展示视图：优先读计划，旧会话回退到 LearningDraft。
+/// 一次学习会话的展示视图：由计划与步骤输出组装。
 class LearningRecord {
   const LearningRecord({
     this.title = '',
     this.steps = const <LearningStepRecord>[],
     this.blockers = '',
     this.link = '',
-    this.learningType = LearningType.declarative,
-    this.fromPlan = false,
+    this.scenario = LearningScenario.course,
   });
 
   final String title;
   final List<LearningStepRecord> steps;
   final String blockers;
   final String link;
-  final LearningType learningType;
-  final bool fromPlan;
+  final LearningScenario scenario;
 
   int get totalSteps => steps.length;
 
@@ -69,54 +67,38 @@ class LearningRecord {
   }
 }
 
-/// 由会话与（可能存在的）计划构造展示记录；旧会话仍读 `stepsDataJson`。
+/// 由会话与学习计划构造展示记录。
 LearningRecord learningRecordOf({
   required LearningSession session,
   LearningPlan? plan,
   String fallbackTitle = '',
 }) {
-  if (plan != null && plan.phases.isNotEmpty) {
-    final List<Map<String, dynamic>> entries = _decodeEntries(
-      session.stepOutputsJson,
-    );
-    final List<LearningStepRecord> steps = <LearningStepRecord>[
-      for (final LearningPhase phase in plan.phases)
-        for (final LearningStep step in phase.steps)
-          LearningStepRecord(
-            title: step.title,
-            output: '${_find(entries, step.id)?['output'] ?? ''}',
-            stepType: step.stepType,
-            outputType: step.outputType,
-          ),
-    ];
-    return LearningRecord(
-      title: plan.title,
-      steps: steps,
-      blockers: _firstFilled(entries, 'blockers'),
-      link: _firstFilled(entries, 'link'),
-      learningType: session.learningType,
-      fromPlan: true,
-    );
+  if (plan == null || plan.phases.isEmpty) {
+    final String title = fallbackTitle.trim().isNotEmpty
+        ? fallbackTitle.trim()
+        : session.title.trim();
+    return LearningRecord(title: title);
   }
 
-  final LearningDraft draft = LearningDraft.decode(
-    session.stepsDataJson,
-    session.learningType,
+  final List<Map<String, dynamic>> entries = _decodeEntries(
+    session.stepOutputsJson,
   );
-  return LearningRecord(
-    title: fallbackTitle.isNotEmpty
-        ? fallbackTitle
-        : (session.title.trim().isNotEmpty ? session.title.trim() : ''),
-    steps: <LearningStepRecord>[
-      for (int index = 0; index < draft.fullSteps.length; index++)
+  final List<LearningStepRecord> steps = <LearningStepRecord>[
+    for (final LearningPhase phase in plan.phases)
+      for (final LearningStep step in phase.steps)
         LearningStepRecord(
-          title: draft.titleAt(index),
-          output: draft.fullSteps[index].text,
+          title: step.title,
+          output: '${_find(entries, step.id)?['output'] ?? ''}',
+          stepType: step.stepType,
+          outputType: step.outputType,
         ),
-    ],
-    blockers: draft.blocker,
-    link: draft.link,
-    learningType: session.learningType,
+  ];
+  return LearningRecord(
+    title: plan.title,
+    steps: steps,
+    blockers: _firstFilled(entries, 'blockers'),
+    link: _firstFilled(entries, 'link'),
+    scenario: plan.scenario,
   );
 }
 

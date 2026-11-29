@@ -1018,7 +1018,7 @@ class _ReviewPageState extends State<ReviewPage> {
                 children: <Widget>[
                   Expanded(
                     child: Text(
-                      '${item.type.tag} · ${item.mode.label}',
+                      '${item.scenario.label} · ${item.closureMode.label}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: context.texts.bodyMedium,

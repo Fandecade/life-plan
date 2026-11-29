@@ -332,14 +332,14 @@ class LearningHighlight {
 /// 学习策略效果：同一知识类型 + 输出档位的复习顺畅率。
 class StrategyEffect {
   const StrategyEffect({
-    required this.type,
-    required this.mode,
+    required this.scenario,
+    required this.closureMode,
     required this.samples,
     required this.smooth,
   });
 
-  final LearningType type;
-  final LearningMode mode;
+  final LearningScenario scenario;
+  final LearningClosureMode closureMode;
   final int samples;
   final int smooth;
 
@@ -362,6 +362,7 @@ class ReviewService {
     required this.blocks,
     required this.capabilities,
     required this.sessions,
+    required this.learningPlans,
     required this.learningReviews,
     required this.habits,
     required this.habitLogs,
@@ -375,6 +376,7 @@ class ReviewService {
   final TimeBlockRepository blocks;
   final CapabilityRepository capabilities;
   final LearningSessionRepository sessions;
+  final LearningPlanRepository learningPlans;
   final LearningReviewRepository learningReviews;
   final FoggHabitRepository habits;
   final HabitLogRepository habitLogs;
@@ -797,24 +799,27 @@ class ReviewService {
     );
   }
 
-  /// 学习策略有效性：按知识类型 + 输出档位汇总复习顺畅率（样本 ≥ 2）。
+  /// 学习策略有效性：按学习场景 + 闭环强度汇总复习顺畅率（样本 ≥ 2）。
   List<StrategyEffect> strategyEffects(ReviewWindow window) {
     final Map<String, LearningSession> sessionsById = <String, LearningSession>{
       for (final LearningSession session in sessions.all) session.id: session,
     };
-    final Map<String, (LearningType, LearningMode, int, int)> grouped =
-        <String, (LearningType, LearningMode, int, int)>{};
+    final Map<String, LearningPlan> plansById = <String, LearningPlan>{
+      for (final LearningPlan plan in learningPlans.all) plan.id: plan,
+    };
+    final Map<String, (LearningScenario, LearningClosureMode, int, int)>
+    grouped = <String, (LearningScenario, LearningClosureMode, int, int)>{};
     for (final LearningReview review in learningReviews.all) {
       if (!review.isDone) continue;
       final DateTime? doneAt = review.doneAt;
       if (doneAt == null || !window.contains(doneAt)) continue;
       final LearningSession? session = sessionsById[review.sessionId];
       if (session == null) continue;
-      final String key =
-          '${session.learningType.name}-${session.mode.name}';
-      final (LearningType, LearningMode, int, int) current =
-          grouped[key] ??
-              (session.learningType, session.mode, 0, 0);
+      final LearningPlan? plan = plansById[session.planId];
+      if (plan == null) continue;
+      final String key = '${plan.scenario.name}-${plan.closureMode.name}';
+      final (LearningScenario, LearningClosureMode, int, int) current =
+          grouped[key] ?? (plan.scenario, plan.closureMode, 0, 0);
       grouped[key] = (
         current.$1,
         current.$2,
@@ -823,12 +828,12 @@ class ReviewService {
       );
     }
     final List<StrategyEffect> result = <StrategyEffect>[
-      for (final (LearningType, LearningMode, int, int) value
+      for (final (LearningScenario, LearningClosureMode, int, int) value
           in grouped.values)
         if (value.$3 >= 2)
           StrategyEffect(
-            type: value.$1,
-            mode: value.$2,
+            scenario: value.$1,
+            closureMode: value.$2,
             samples: value.$3,
             smooth: value.$4,
           ),
@@ -858,17 +863,8 @@ class ReviewService {
           .toList();
       String summary = item.note.trim();
       if (finished.isNotEmpty) {
-        final LearningDraft draft = LearningDraft.decode(
-          finished.last.stepsDataJson,
-          finished.last.learningType,
-        );
-        final List<String> texts = <String>[
-          for (final LearningStepDraft step in draft.fullSteps)
-            if (step.text.trim().isNotEmpty) step.text.trim(),
-          for (final LearningStepDraft step in draft.quickSteps)
-            if (step.text.trim().isNotEmpty) step.text.trim(),
-        ];
-        if (texts.isNotEmpty) summary = texts.first;
+        final String output = _firstOutput(finished.last.stepOutputsJson);
+        if (output.isNotEmpty) summary = output;
       }
       if (summary.length > 80) {
         summary = '${summary.substring(0, 80)}…';
@@ -893,15 +889,18 @@ class ReviewService {
       final DateTime at = session.completedAt ?? session.updatedAt;
       if (!window.contains(at)) continue;
       final ActionItem? task = actions.byId(session.actionItemId);
-      final LearningDraft draft =
-          LearningDraft.decode(session.stepsDataJson, session.learningType);
+      final List<Map<String, dynamic>> entries = _entriesOf(
+        session.stepOutputsJson,
+      );
 
       final List<String> marked = <String>[];
       final List<String> suggested = <String>[];
-      final String blocker = draft.blocker.trim();
-      if (blocker.length >= 2) marked.add(blocker);
-      for (final LearningStepDraft step in draft.fullSteps) {
-        for (final String sentence in _sentences(step.text)) {
+      for (final Map<String, dynamic> entry in entries) {
+        final String blocker = '${entry['blockers'] ?? ''}'.trim();
+        if (blocker.length >= 2 && !marked.contains(blocker)) {
+          marked.add(blocker);
+        }
+        for (final String sentence in _sentences('${entry['output'] ?? ''}')) {
           if (!_hasBlindKeyword(sentence)) continue;
           if (blocker.contains(sentence) || marked.contains(sentence)) continue;
           if (!suggested.contains(sentence)) suggested.add(sentence);
@@ -1081,6 +1080,27 @@ class ReviewService {
       for (int month = 1; month <= 12; month++)
         HeatCell(label: '$month', value: byMonth[month] ?? 0),
     ];
+  }
+
+  List<Map<String, dynamic>> _entriesOf(String raw) {
+    try {
+      final Object? decoded = jsonDecode(raw);
+      if (decoded is! List) return <Map<String, dynamic>>[];
+      return decoded
+          .whereType<Map>()
+          .map((Map item) => item.cast<String, dynamic>())
+          .toList(growable: false);
+    } catch (_) {
+      return <Map<String, dynamic>>[];
+    }
+  }
+
+  String _firstOutput(String raw) {
+    for (final Map<String, dynamic> entry in _entriesOf(raw)) {
+      final String value = '${entry['output'] ?? ''}'.trim();
+      if (value.isNotEmpty) return value;
+    }
+    return '';
   }
 
   List<String> _sentences(String raw) {

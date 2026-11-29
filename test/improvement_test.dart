@@ -262,9 +262,9 @@ void main() {
       title: '计时统计任务',
       executionMode: ExecutionMode.outputLearning,
     );
-    final LearningSession session = await bootstrap.learningSessions.startFor(
-      task,
-      type: LearningType.declarative,
+    final LearningSession session = LearningSession.create(
+      actionItemId: task.id,
+      title: task.title,
     );
     await bootstrap.learningSessions.put(
       session.copyWith(
@@ -282,13 +282,33 @@ void main() {
     expect(snapshot.learningHours, greaterThanOrEqualTo(1));
   });
 
-  test('学习策略有效性：按知识类型与输出档位统计顺畅率', () async {
+  test('学习策略有效性：按学习场景与闭环强度统计顺畅率', () async {
     final ActionItem task = await bootstrap.actions.create(
       title: '策略统计任务',
     );
+    final LearningPlan plan = LearningPlan.create(
+      title: '策略统计计划',
+      taskId: task.id,
+      status: LearningPlanStatus.completed,
+      scenario: LearningScenario.language,
+      closureMode: LearningClosureMode.full,
+      phases: <LearningPhase>[
+        LearningPhase.create(
+          title: '阶段一',
+          steps: <LearningStep>[LearningStep.create(title: '输出')],
+        ),
+      ],
+    );
+    await bootstrap.learningPlans.put(plan);
     final LearningSession session = LearningSession.create(
       actionItemId: task.id,
-    ).copyWith(isFinished: true, completedAt: DateTime.now());
+    ).copyWith(
+      planId: plan.id,
+      phaseId: plan.phases.first.id,
+      stepId: plan.phases.first.steps.first.id,
+      isFinished: true,
+      completedAt: DateTime.now(),
+    );
     await bootstrap.learningSessions.put(session);
     for (int i = 0; i < 2; i++) {
       await bootstrap.learningReviews.put(
@@ -309,10 +329,11 @@ void main() {
         .strategyEffects(ReviewWindow.of(ReviewPeriodType.monthly, DateTime.now()));
     final StrategyEffect effect = effects.firstWhere(
       (StrategyEffect item) =>
-          item.type == session.learningType && item.mode == session.mode,
+          item.scenario == plan.scenario &&
+          item.closureMode == plan.closureMode,
       orElse: () => const StrategyEffect(
-        type: LearningType.custom,
-        mode: LearningMode.full,
+        scenario: LearningScenario.course,
+        closureMode: LearningClosureMode.full,
         samples: 0,
         smooth: 0,
       ),

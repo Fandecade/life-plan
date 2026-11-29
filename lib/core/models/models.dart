@@ -4,7 +4,7 @@ export 'project.dart';
 export 'capability.dart';
 export 'countdown.dart';
 export 'fogg_models.dart';
-export 'learning_methods.dart';
+
 export 'learning_models.dart';
 export 'learning_plan.dart';
 export 'review_log.dart';

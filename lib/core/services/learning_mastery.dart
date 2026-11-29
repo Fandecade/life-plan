@@ -6,22 +6,22 @@ import '../models/models.dart';
 class LearningMastery {
   const LearningMastery._();
 
-  /// 各类型的核心复习节点（到达该节点 + 最近一次顺畅 → 彻底掌握）。
-  static int coreNodeFor(LearningType type) {
-    switch (type) {
-      case LearningType.declarative:
-      case LearningType.custom:
-        return 7;
-      case LearningType.procedural:
-      case LearningType.language:
-        return 3;
-      case LearningType.project:
+  /// 各场景的核心复习节点（到达该节点 + 最近一次顺畅 → 彻底掌握）。
+  static int coreNodeFor(LearningScenario scenario) {
+    switch (scenario) {
+      case LearningScenario.project:
         return 0;
+      case LearningScenario.language:
+        return 3;
+      case LearningScenario.course:
+      case LearningScenario.humanities:
+        return 7;
     }
   }
 
   /// 项目式学习以「原型交付 + 边界复盘」为完成标准，复习只是可选回顾。
-  static bool isProjectBased(LearningType type) => type == LearningType.project;
+  static bool isProjectBased(LearningScenario scenario) =>
+      scenario == LearningScenario.project;
 
   static List<LearningReview> _doneSorted(List<LearningReview> reviews) {
     final List<LearningReview> done = reviews
@@ -36,13 +36,16 @@ class LearningMastery {
   }
 
   /// 标准 A：完成核心节点，且最近一次主动回忆为顺畅。
-  static bool isMastered(LearningType type, List<LearningReview> reviews) {
-    if (isProjectBased(type)) return true;
+  static bool isMastered(
+    LearningScenario scenario,
+    List<LearningReview> reviews,
+  ) {
+    if (isProjectBased(scenario)) return true;
     final List<LearningReview> done = _doneSorted(reviews);
     if (done.isEmpty) return false;
     final LearningReview last = done.last;
     return last.outcome == ReviewOutcome.smooth &&
-        last.intervalDays >= coreNodeFor(type);
+        last.intervalDays >= coreNodeFor(scenario);
   }
 
   /// 标准 B：连续两次主动回忆都顺畅，允许提前标记为已掌握。
@@ -55,8 +58,8 @@ class LearningMastery {
   }
 
   /// 首轮输出通过后的目标状态。
-  static ActionItemStatus initialStatusFor(LearningType type) =>
-      isProjectBased(type)
+  static ActionItemStatus initialStatusFor(LearningScenario scenario) =>
+      isProjectBased(scenario)
           ? ActionItemStatus.completed
           : ActionItemStatus.consolidating;
 }

@@ -45,16 +45,18 @@ class LearningDetailSlot extends StatelessWidget {
         .where((LearningReview review) => !review.isDone)
         .length;
 
-    LearningType type = draftSession?.learningType ?? LearningType.declarative;
+    LearningScenario scenario =
+        plans.byId(draftSession?.planId)?.scenario ?? LearningScenario.course;
     if (draftSession == null) {
       for (final LearningSession session in sessions.all) {
         if (session.actionItemId == task.id && session.isFinished) {
-          type = session.learningType;
+          final LearningPlan? plan = plans.byId(session.planId);
+          if (plan != null) scenario = plan.scenario;
           break;
         }
       }
     }
-    final Color tone = LearningVisuals.toneOf(type);
+    final Color tone = LearningVisuals.toneOf(scenario);
 
     final LearningRecord? record = draftSession == null
         ? null

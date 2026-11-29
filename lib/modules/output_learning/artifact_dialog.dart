@@ -16,24 +16,28 @@ Future<Artifact?> showArtifactFromLearningDialog(
   required LearningSession session,
   required ActionItem task,
   required String link,
+  required LearningScenario scenario,
 }) {
   return showAppSheet<Artifact>(
     context,
-    builder: (BuildContext dialogContext) =>
-        _ArtifactDialog(session: session, task: task, link: link),
+    builder: (BuildContext dialogContext) => _ArtifactDialog(
+      session: session,
+      task: task,
+      link: link,
+      scenario: scenario,
+    ),
   );
 }
 
-ArtifactType _defaultTypeFor(LearningType type) {
-  switch (type) {
-    case LearningType.project:
+ArtifactType _defaultTypeFor(LearningScenario scenario) {
+  switch (scenario) {
+    case LearningScenario.project:
       return ArtifactType.project;
-    case LearningType.language:
+    case LearningScenario.language:
       return ArtifactType.presentation;
-    case LearningType.procedural:
-      return ArtifactType.exercise;
-    case LearningType.declarative:
-    case LearningType.custom:
+    case LearningScenario.humanities:
+      return ArtifactType.explanation;
+    case LearningScenario.course:
       return ArtifactType.explanation;
   }
 }
@@ -43,11 +47,13 @@ class _ArtifactDialog extends StatefulWidget {
     required this.session,
     required this.task,
     required this.link,
+    required this.scenario,
   });
 
   final LearningSession session;
   final ActionItem task;
   final String link;
+  final LearningScenario scenario;
 
   @override
   State<_ArtifactDialog> createState() => _ArtifactDialogState();
@@ -67,7 +73,7 @@ class _ArtifactDialogState extends State<_ArtifactDialog> {
     _title = TextEditingController(text: widget.task.title);
     _url = TextEditingController(text: widget.link);
     _note = TextEditingController();
-    _type = _defaultTypeFor(widget.session.learningType);
+    _type = _defaultTypeFor(widget.scenario);
     _capabilityId = widget.task.capabilityId;
   }
 

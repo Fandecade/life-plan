@@ -1,6 +1,6 @@
 # 旧四步学习流程移除与迁移方案
 
-状态：方案定稿，P1 实施中。
+状态：P1–P4 已实施（模型层字段与枚举已删除）。
 
 ## 1. 终态
 
@@ -70,11 +70,14 @@
 - AI `create_learning` 改为创建 plan（保留工具名，参数映射到 plan）
 - 风险：中高；一次性删除多个入口
 
-### P4 删除模型与测试
-- 删除 `LearningDraft` / `LearningStepDraft` / `LearningStepSeed` / `learningMethods` / `LearningType` / `LearningMode`
-- 删除 `stepsDataJson` 字段（保留兼容读取代码一版后可移除）
-- 更新受影响测试：`learning_methods_test`、`learning_ui_test`、`review_ui_test`、`ai_draft_test`、`review_service_test`
-- 风险：高；需全量回归
+### P4 删除模型与测试（已完成）
+- `LearningSession` 移除 `learningType / mode / stepsDataJson / currentStepIndex`
+- 删除 `LearningDraft` / `LearningStepDraft` / `LearningStepSeed` / `learningMethods` / `LearningType` / `LearningMode` 与 `learning_methods.dart`
+- 迁移器改为直接读取 Hive 原始 JSON（`stepsDataJson / learningType / mode`），未迁移数据仍可还原
+- `LearningVisuals` / `LearningMastery` / `StrategyEffect` 全部改按 `LearningScenario` + `LearningClosureMode`
+- 删除 `startFor` / `startStandalone` / `finish` / `scheduleFor`，统一走计划与 `scheduleIntervals`
+- 更新测试：删除 `learning_methods_test`，其余改用 `stepOutputsJson` + plan
+- 风险：中高；已通过全量测试
 
 ## 5. 风险与回滚
 

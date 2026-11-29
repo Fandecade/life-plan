@@ -26,24 +26,24 @@ void main() {
 
   test('首轮通过后：非项目型转入待巩固，项目型直接完成', () {
     expect(
-      LearningMastery.initialStatusFor(LearningType.declarative),
+      LearningMastery.initialStatusFor(LearningScenario.course),
       ActionItemStatus.consolidating,
     );
     expect(
-      LearningMastery.initialStatusFor(LearningType.procedural),
+      LearningMastery.initialStatusFor(LearningScenario.language),
       ActionItemStatus.consolidating,
     );
     expect(
-      LearningMastery.initialStatusFor(LearningType.project),
+      LearningMastery.initialStatusFor(LearningScenario.project),
       ActionItemStatus.completed,
     );
   });
 
   test('核心复习节点达标且最近一次顺畅，才算已掌握', () {
-    expect(LearningMastery.isMastered(LearningType.declarative, []), isFalse);
+    expect(LearningMastery.isMastered(LearningScenario.course, []), isFalse);
 
     expect(
-      LearningMastery.isMastered(LearningType.declarative, <LearningReview>[
+      LearningMastery.isMastered(LearningScenario.course, <LearningReview>[
         review(1, ReviewOutcome.smooth, day: 1),
         review(7, ReviewOutcome.smooth, day: 7),
       ]),
@@ -52,7 +52,7 @@ void main() {
 
     // 最近一次模糊 → 未掌握
     expect(
-      LearningMastery.isMastered(LearningType.declarative, <LearningReview>[
+      LearningMastery.isMastered(LearningScenario.course, <LearningReview>[
         review(1, ReviewOutcome.smooth, day: 1),
         review(7, ReviewOutcome.vague, day: 7),
       ]),
@@ -61,7 +61,7 @@ void main() {
 
     // 未到核心节点（7 天）
     expect(
-      LearningMastery.isMastered(LearningType.declarative, <LearningReview>[
+      LearningMastery.isMastered(LearningScenario.course, <LearningReview>[
         review(1, ReviewOutcome.smooth, day: 1),
         review(3, ReviewOutcome.smooth, day: 3),
       ]),
@@ -70,7 +70,7 @@ void main() {
 
     // 程序性的核心节点是 3 天
     expect(
-      LearningMastery.isMastered(LearningType.procedural, <LearningReview>[
+      LearningMastery.isMastered(LearningScenario.language, <LearningReview>[
         review(1, ReviewOutcome.smooth, day: 1),
         review(3, ReviewOutcome.smooth, day: 3),
       ]),
@@ -79,8 +79,8 @@ void main() {
   });
 
   test('项目式以交付为完成标准，复习只作回顾', () {
-    expect(LearningMastery.isMastered(LearningType.project, []), isTrue);
-    expect(LearningMastery.coreNodeFor(LearningType.project), 0);
+    expect(LearningMastery.isMastered(LearningScenario.project, []), isTrue);
+    expect(LearningMastery.coreNodeFor(LearningScenario.project), 0);
   });
 
   test('连续两次顺畅允许提前通关', () {

@@ -342,17 +342,11 @@ class _LearningPlanExecutionPageState extends State<LearningPlanExecutionPage> {
       if (closure == null) return;
     }
     final bool finishSession = allDone ? closure?.result == 'pass' : phaseDone;
-    final LearningDraft updatedDraft = _draftWithOutputs(
-      session,
-      phase,
-      outputs,
-    );
 
     final LearningSession nextSession = session.copyWith(
       phaseId: phase.id,
       stepId: next?.id ?? step.id,
       stepOutputsJson: jsonEncode(outputs),
-      stepsDataJson: updatedDraft.encode(),
       closureJson: closure == null
           ? session.closureJson
           : jsonEncode(closure.toJson()),
@@ -492,36 +486,7 @@ class _LearningPlanExecutionPageState extends State<LearningPlanExecutionPage> {
     );
   }
 
-  LearningDraft _draftWithOutputs(
-    LearningSession session,
-    LearningPhase phase,
-    List<Map<String, dynamic>> outputs,
-  ) {
-    final LearningDraft draft = LearningDraft.decode(
-      session.stepsDataJson,
-      session.learningType,
-    );
-    final Map<String, String> byId = <String, String>{
-      for (final Map<String, dynamic> item in outputs)
-        '${item['stepId']}': '${item['output'] ?? ''}',
-    };
-    final List<LearningStepDraft> steps = <LearningStepDraft>[
-      for (int index = 0; index < phase.steps.length; index++)
-        LearningStepDraft(
-          key: draft.fullSteps.length > index
-              ? draft.fullSteps[index].key
-              : 'custom-$index',
-          text: byId[phase.steps[index].id] ?? '',
-        ),
-    ];
-    return draft.copyWith(
-      fullSteps: steps,
-      customTitles: phase.steps
-          .map((LearningStep item) => item.title)
-          .toList(growable: false),
-    );
   }
-}
 
 class _SelfCheckResult {
   const _SelfCheckResult({required this.result, required this.errorType});

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -39,14 +40,34 @@ void main() {
       title: '复盘UI学习任务',
       capabilityId: capability.id,
     );
-    final LearningDraft draft = LearningDraft.initial(LearningType.declarative)
-        .copyWith(blocker: '写不出适用边界，概念盲区');
+    final LearningPlan learningPlan = LearningPlan.create(
+      title: '复盘UI学习计划',
+      taskId: learningTask.id,
+      status: LearningPlanStatus.completed,
+      phases: <LearningPhase>[
+        LearningPhase.create(
+          title: '阶段一',
+          steps: <LearningStep>[LearningStep.create(title: '独立输出')],
+        ),
+      ],
+    );
+    await bootstrap.learningPlans.put(learningPlan);
+    final LearningStep learningStep = learningPlan.phases.first.steps.first;
     final LearningSession learningSession = LearningSession.create(
       actionItemId: learningTask.id,
     ).copyWith(
+      planId: learningPlan.id,
+      phaseId: learningPlan.phases.first.id,
+      stepId: learningStep.id,
       isFinished: true,
       completedAt: DateTime.now(),
-      stepsDataJson: draft.encode(),
+      stepOutputsJson: jsonEncode(<Map<String, dynamic>>[
+        <String, dynamic>{
+          'stepId': learningStep.id,
+          'output': '我写出了一版解释',
+          'blockers': '写不出适用边界，概念盲区',
+        },
+      ]),
     );
     await bootstrap.learningSessions.put(learningSession);
     for (int i = 0; i < 2; i++) {
@@ -67,16 +88,13 @@ void main() {
     final ActionItem spotTask = await bootstrap.actions.create(
       title: '学习卡点任务',
     );
-    final LearningDraft spotBase = LearningDraft.initial(LearningType.declarative);
-    final List<LearningStepDraft> spotSteps =
-        List<LearningStepDraft>.from(spotBase.fullSteps);
-    spotSteps[1] =
-        spotSteps[1].copyWith(text: '这里我卡在边界条件上，讲不清递归出口');
     await bootstrap.learningSessions.put(
       LearningSession.create(actionItemId: spotTask.id).copyWith(
         isFinished: true,
         completedAt: DateTime.now(),
-        stepsDataJson: spotBase.copyWith(fullSteps: spotSteps).encode(),
+        stepOutputsJson: jsonEncode(<Map<String, dynamic>>[
+          <String, dynamic>{'output': '这里我卡在边界条件上，讲不清递归出口'},
+        ]),
       ),
     );
 
@@ -154,8 +172,9 @@ void main() {
       LearningSession.create(actionItemId: work.id).copyWith(
         isFinished: true,
         completedAt: DateTime.now(),
-        stepsDataJson:
-            LearningDraft.initial(LearningType.declarative).encode(),
+        stepOutputsJson: jsonEncode(<Map<String, dynamic>>[
+          <String, dynamic>{'output': '用费曼讲清了边界条件'},
+        ]),
       ),
     );
   });
