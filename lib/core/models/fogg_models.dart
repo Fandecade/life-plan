@@ -118,6 +118,7 @@ class FoggHabit extends SyncEntity {
     required this.anchorPrompt,
     required this.tinyBehavior,
     this.aspiration = '',
+    this.anchorHabitId,
     this.linkedCapabilityId,
     this.linkedActionItemId,
     this.anchorPeriod = AnchorPeriod.anytime,
@@ -137,6 +138,9 @@ class FoggHabit extends SyncEntity {
 
   /// 愿望（想要的结果），用于回到「为什么要做这个微习惯」。
   final String aspiration;
+
+  /// 锚点来源习惯：非空表示「挂在这条已有习惯之后」（习惯链）。
+  final String? anchorHabitId;
   final AnchorPeriod anchorPeriod;
   final String celebration;
   final String frictionsJson;
@@ -150,6 +154,7 @@ class FoggHabit extends SyncEntity {
     required String anchorPrompt,
     required String tinyBehavior,
     String aspiration = '',
+    String? anchorHabitId,
     String? linkedCapabilityId,
     String? linkedActionItemId,
     AnchorPeriod anchorPeriod = AnchorPeriod.anytime,
@@ -166,6 +171,7 @@ class FoggHabit extends SyncEntity {
       anchorPrompt: anchorPrompt,
       tinyBehavior: tinyBehavior,
       aspiration: aspiration,
+      anchorHabitId: anchorHabitId,
       linkedCapabilityId: linkedCapabilityId,
       linkedActionItemId: linkedActionItemId,
       anchorPeriod: anchorPeriod,
@@ -180,6 +186,8 @@ class FoggHabit extends SyncEntity {
     String? anchorPrompt,
     String? tinyBehavior,
     String? aspiration,
+    String? anchorHabitId,
+    bool clearAnchorHabit = false,
     String? linkedCapabilityId,
     bool clearLinkedCapability = false,
     String? linkedActionItemId,
@@ -202,6 +210,9 @@ class FoggHabit extends SyncEntity {
       anchorPrompt: anchorPrompt ?? this.anchorPrompt,
       tinyBehavior: tinyBehavior ?? this.tinyBehavior,
       aspiration: aspiration ?? this.aspiration,
+      anchorHabitId: clearAnchorHabit
+          ? null
+          : (anchorHabitId ?? this.anchorHabitId),
       linkedCapabilityId: clearLinkedCapability
           ? null
           : (linkedCapabilityId ?? this.linkedCapabilityId),
@@ -227,6 +238,7 @@ class FoggHabit extends SyncEntity {
     'anchorPrompt': anchorPrompt,
     'tinyBehavior': tinyBehavior,
     'aspiration': aspiration,
+    'anchorHabitId': anchorHabitId,
     'anchorPeriod': anchorPeriod.name,
     'celebration': celebration,
     'frictionsJson': frictionsJson,
@@ -245,6 +257,7 @@ class FoggHabit extends SyncEntity {
       anchorPrompt: json['anchorPrompt'] as String? ?? '',
       tinyBehavior: json['tinyBehavior'] as String? ?? '',
       aspiration: json['aspiration'] as String? ?? '',
+      anchorHabitId: json['anchorHabitId'] as String?,
       anchorPeriod: AnchorPeriod.fromName(json['anchorPeriod']),
       celebration: json['celebration'] as String? ?? '握拳，默念：我做到了',
       frictionsJson: json['frictionsJson'] as String? ?? '{}',

@@ -19,6 +19,7 @@ Future<bool> showHabitRecipeDialog(
   String? linkedActionItemId,
   String? initialAnchor,
   String? initialTiny,
+  String? initialAnchorHabitId,
 }) async {
   final bool? changed = await showAppSheet<bool>(
     context,
@@ -27,6 +28,7 @@ Future<bool> showHabitRecipeDialog(
       linkedActionItemId: linkedActionItemId,
       initialAnchor: initialAnchor,
       initialTiny: initialTiny,
+      initialAnchorHabitId: initialAnchorHabitId,
     ),
   );
   return changed ?? false;
@@ -38,12 +40,14 @@ class _HabitRecipeDialog extends StatefulWidget {
     this.linkedActionItemId,
     this.initialAnchor,
     this.initialTiny,
+    this.initialAnchorHabitId,
   });
 
   final FoggHabit? habit;
   final String? linkedActionItemId;
   final String? initialAnchor;
   final String? initialTiny;
+  final String? initialAnchorHabitId;
 
   @override
   State<_HabitRecipeDialog> createState() => _HabitRecipeDialogState();
@@ -56,6 +60,7 @@ class _HabitRecipeDialogState extends State<_HabitRecipeDialog> {
   late final TextEditingController _frictionNote;
   late final TextEditingController _candidateInput;
   late final TextEditingController _aspiration;
+  String? _anchorHabitId;
   late AnchorPeriod _period;
   int _step = 0;
   late FrictionProfile _frictions;
@@ -83,6 +88,7 @@ class _HabitRecipeDialogState extends State<_HabitRecipeDialog> {
     _frictionNote = TextEditingController(text: _frictions.note);
     _candidateInput = TextEditingController();
     _aspiration = TextEditingController(text: habit?.aspiration ?? '');
+    _anchorHabitId = habit?.anchorHabitId ?? widget.initialAnchorHabitId;
     _step = habit == null ? 0 : 1;
     _period = habit?.anchorPeriod ?? AnchorPeriod.anytime;
     _actionItemId = habit?.linkedActionItemId ?? widget.linkedActionItemId;
@@ -130,6 +136,8 @@ class _HabitRecipeDialogState extends State<_HabitRecipeDialog> {
         anchorPrompt: anchor,
         tinyBehavior: tiny,
         aspiration: aspiration,
+        anchorHabitId: _anchorHabitId,
+        clearAnchorHabit: _anchorHabitId == null,
         celebration: _celebration.text.trim(),
         anchorPeriod: _period,
         frictions: frictions,
@@ -141,6 +149,7 @@ class _HabitRecipeDialogState extends State<_HabitRecipeDialog> {
         anchorPrompt: anchor,
         tinyBehavior: tiny,
         aspiration: aspiration,
+        anchorHabitId: _anchorHabitId,
         celebration: _celebration.text.trim().isEmpty
             ? '握拳，默念：我做到了'
             : _celebration.text.trim(),
@@ -238,6 +247,13 @@ class _HabitRecipeDialogState extends State<_HabitRecipeDialog> {
     final List<BehaviorCandidate> candidates = context
         .watch<BehaviorCandidateRepository>()
         .all;
+    final List<FoggHabit> habits = context
+        .watch<FoggHabitRepository>()
+        .all
+        .where(
+          (FoggHabit item) => item.isActive && item.id != widget.habit?.id,
+        )
+        .toList(growable: false);
 
     String actionTitle = '不关联任务';
     for (final ActionItem action in actions) {
@@ -374,6 +390,35 @@ class _HabitRecipeDialogState extends State<_HabitRecipeDialog> {
                 key: const ValueKey<String>('habit-anchor'),
                 controller: _anchor,
                 hintText: '例如：早上泡好咖啡后 / 晚饭后坐到书桌前',
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: <Widget>[
+                  AppChip(
+                    label: _anchorHabitId == null ? '锚点：自由文本' : '已挂到已有习惯',
+                    dense: true,
+                    filled: _anchorHabitId == null,
+                    color: _anchorHabitId == null
+                        ? palette.accent
+                        : palette.textSecondary,
+                    onTap: () => setState(() => _anchorHabitId = null),
+                  ),
+                  for (final FoggHabit item in habits.take(6))
+                    AppChip(
+                      label: '↳ ${item.tinyBehavior}',
+                      dense: true,
+                      filled: _anchorHabitId == item.id,
+                      color: palette.accent,
+                      onTap: () => setState(() {
+                        _anchorHabitId = item.id;
+                        if (_anchor.text.trim().isEmpty) {
+                          _anchor.text = '${item.tinyBehavior}之后';
+                        }
+                      }),
+                    ),
+                ],
               ),
               const SizedBox(height: AppSpacing.md),
               _label(context, '⑥ 即时庆祝（完成后几秒内）'),

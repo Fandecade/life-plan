@@ -181,4 +181,27 @@ void main() {
     );
     expect(bootstrap.behaviorCandidates.golden, isNotEmpty);
   });
+
+  test('习惯链：用已有习惯当锚点，可统计下游', () async {
+    final FoggHabit upstream = await bootstrap.foggHabits.create(
+      anchorPrompt: '刷完牙后',
+      tinyBehavior: '用牙线清一颗牙',
+    );
+    final FoggHabit downstream = await bootstrap.foggHabits.create(
+      anchorPrompt: '用牙线清一颗牙之后',
+      tinyBehavior: '做两个深蹲',
+      anchorHabitId: upstream.id,
+    );
+
+    expect(downstream.anchorHabitId, upstream.id);
+    expect(
+      bootstrap.foggHabits.byId(downstream.id)?.anchorHabitId,
+      upstream.id,
+      reason: '锚点习惯需持久化',
+    );
+    final List<FoggHabit> children = bootstrap.foggHabits.all
+        .where((FoggHabit item) => item.anchorHabitId == upstream.id)
+        .toList(growable: false);
+    expect(children, hasLength(1));
+  });
 }

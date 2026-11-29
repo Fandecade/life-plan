@@ -410,6 +410,24 @@ class _FoggHabitPageState extends State<FoggHabitPage> {
                 color: palette.textTertiary,
               ),
             ),
+            if (habit.anchorHabitId != null) ...<Widget>[
+              const SizedBox(height: 2),
+              Text(
+                '↳ 挂在「${_upstreamTiny(habit)}」之后',
+                style: context.texts.labelSmall?.copyWith(
+                  color: palette.textTertiary,
+                ),
+              ),
+            ],
+            if (_chainCount(habit) > 0) ...<Widget>[
+              const SizedBox(height: 2),
+              Text(
+                '↳ 已挂 ${_chainCount(habit)} 个后续微习惯',
+                style: context.texts.labelSmall?.copyWith(
+                  color: palette.textTertiary,
+                ),
+              ),
+            ],
             if (habit.aspiration.trim().isNotEmpty) ...<Widget>[
               const SizedBox(height: 2),
               Text('愿望：${habit.aspiration}', style: context.texts.labelSmall),
@@ -542,6 +560,16 @@ class _FoggHabitPageState extends State<FoggHabitPage> {
           child: Text('调整配方', style: context.texts.bodyMedium),
         ),
         PopupMenuItem<String>(
+          value: 'chainNext',
+          height: 38,
+          child: Text('挂下一个微习惯', style: context.texts.bodyMedium),
+        ),
+        PopupMenuItem<String>(
+          value: 'scaleUp',
+          height: 38,
+          child: Text('加量（向上扩展）', style: context.texts.bodyMedium),
+        ),
+        PopupMenuItem<String>(
           value: 'diagnose',
           height: 38,
           child: Text('行动线诊断与推演', style: context.texts.bodyMedium),
@@ -569,6 +597,23 @@ class _FoggHabitPageState extends State<FoggHabitPage> {
     switch (action) {
       case 'edit':
         await showHabitRecipeDialog(context, habit: habit);
+      case 'chainNext':
+        await showHabitRecipeDialog(
+          context,
+          initialAnchor: '${habit.tinyBehavior}之后',
+          initialAnchorHabitId: habit.id,
+        );
+      case 'scaleUp':
+        final HabitService service = context.read<HabitService>();
+        await service.saveRecipe(
+          habit.copyWith(
+            tinyBehavior: _scaledUp(habit.tinyBehavior),
+            motivationNote: '向上扩展：稳固后小幅加量',
+          ),
+          note: '稳定执行后加量（向上扩展）',
+        );
+        if (!mounted) return;
+        _toast('已生成加量版配方，并留存版本记录');
       case 'diagnose':
         final HabitRecipeVersion? version =
             await showHabitActionLineDialog(context, habit: habit);
@@ -621,6 +666,32 @@ class _FoggHabitPageState extends State<FoggHabitPage> {
     await context.read<HabitRecipeVersionRepository>().softDelete(version.id);
     if (!mounted) return;
     _toast('已删除 v${version.revision} 配方记录');
+  }
+
+  /// 向上扩展：稳固后小幅加量，仍保持可完成。
+  String _scaledUp(String text) {
+    final String base = text.trim();
+    if (base.isEmpty) return '把微行为再做一遍';
+    return '$base（再做一次，或延长 1 分钟）';
+  }
+
+  /// 链条上游：锚点来源习惯的微行为。
+  String _upstreamTiny(FoggHabit habit) {
+    final String? id = habit.anchorHabitId;
+    if (id == null) return '';
+    final FoggHabit? up = context.read<FoggHabitRepository>().byId(id);
+    return up?.tinyBehavior ?? '已有习惯';
+  }
+
+  /// 链条下游：挂在本习惯之后的微习惯数量。
+  int _chainCount(FoggHabit habit) {
+    return context
+        .read<FoggHabitRepository>()
+        .all
+        .where(
+          (FoggHabit item) => item.anchorHabitId == habit.id && item.isActive,
+        )
+        .length;
   }
 
   void _toast(String message) {
