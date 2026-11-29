@@ -9,6 +9,7 @@ import '../../core/plugin/module_registry.dart';
 import '../../core/services/reminder_settings.dart';
 import '../../core/state/home_settings.dart';
 import '../../core/state/theme_controller.dart';
+import '../../core/sync/sync_controller.dart';
 import '../../core/state/ui_style_controller.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/state_views.dart';
@@ -31,6 +32,7 @@ class SettingsPage extends StatelessWidget {
     final ReminderSettings reminder = context.watch<ReminderSettings>();
     final ModuleRegistry modules = context.watch<ModuleRegistry>();
     final AiSettingsController ai = context.watch<AiSettingsController>();
+    final SyncController sync = context.watch<SyncController>();
     final double width = MediaQuery.sizeOf(context).width;
     final double horizontal = width < 700 ? AppSpacing.xl : AppSpacing.xxl;
 
@@ -89,9 +91,11 @@ class SettingsPage extends StatelessWidget {
         builder: () => const ModuleSettingsPage(),
       ),
       _SettingsEntryData(
-        icon: Icons.sync_outlined,
-        title: '数据同步',
-        summary: '多端同步与账号登录',
+        icon: Icons.manage_accounts_outlined,
+        title: '账号管理',
+        summary: sync.isLoggedIn
+            ? '已登录 · ${sync.email}'
+            : '注册/登录后自动同步',
         builder: () => const SyncSettingsPage(),
       ),
       _SettingsEntryData(

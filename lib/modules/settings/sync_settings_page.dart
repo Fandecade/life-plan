@@ -3,7 +3,6 @@ import 'package:provider/provider.dart';
 
 import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_theme.dart';
-
 import '../../core/sync/sync_controller.dart';
 import '../../core/sync/sync_models.dart';
 import '../../core/utils/date_utils.dart';
@@ -13,7 +12,7 @@ import '../../core/widgets/app_sheet.dart';
 import '../../core/widgets/app_text_field.dart';
 import 'settings_rows.dart';
 
-/// 数据同步设置：登录/注册、立即同步、冲突处理与退出登录。
+/// 账号管理：注册/登录后自动同步；服务器地址收在「服务器设置」里。
 class SyncSettingsPage extends StatefulWidget {
   const SyncSettingsPage({super.key});
 
@@ -26,6 +25,7 @@ class _SyncSettingsPageState extends State<SyncSettingsPage> {
   final TextEditingController _email = TextEditingController();
   final TextEditingController _password = TextEditingController();
   bool _busy = false;
+  bool _showAdvanced = false;
   String? _error;
 
   @override
@@ -57,7 +57,7 @@ class _SyncSettingsPageState extends State<SyncSettingsPage> {
       }
       if (!mounted) return;
       setState(() => _busy = false);
-      _toast('已登录并完成首次同步');
+      _toast('已登录，正在自动同步');
     } on SyncApiException catch (error) {
       if (!mounted) return;
       setState(() {
@@ -71,15 +71,6 @@ class _SyncSettingsPageState extends State<SyncSettingsPage> {
         _error = '$error';
       });
     }
-  }
-
-  Future<void> _syncNow() async {
-    setState(() => _busy = true);
-    await context.read<SyncController>().syncNow();
-    if (!mounted) return;
-    setState(() => _busy = false);
-    final SyncController sync = context.read<SyncController>();
-    _toast(sync.error ?? '同步完成');
   }
 
   Future<void> _openConflicts() async {
@@ -158,10 +149,7 @@ class _SyncSettingsPageState extends State<SyncSettingsPage> {
 
   void _toast(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        behavior: SnackBarBehavior.floating,
-      ),
+      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
     );
   }
 
@@ -170,141 +158,208 @@ class _SyncSettingsPageState extends State<SyncSettingsPage> {
     final SyncController sync = context.watch<SyncController>();
     final AppPalette palette = context.palette;
     return Scaffold(
-      appBar: AppBar(title: const Text('数据同步')),
+      appBar: AppBar(title: const Text('账号管理')),
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.lg),
         children: <Widget>[
-          if (!sync.isLoggedIn) ...<Widget>[
-            AppCard(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text('服务器', style: context.texts.titleSmall),
-                  const SizedBox(height: 6),
-                  AppTextField(
-                    controller: _baseUrl,
-                    dense: true,
-                    hintText: 'http://你的服务器IP:8787',
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  Text('账号', style: context.texts.titleSmall),
-                  const SizedBox(height: 6),
-                  AppTextField(
-                    controller: _email,
-                    dense: true,
-                    hintText: '邮箱',
-                    keyboardType: TextInputType.emailAddress,
-                  ),
-                  const SizedBox(height: 6),
-                  AppTextField(
-                    controller: _password,
-                    dense: true,
-                    obscureText: true,
-                    hintText: '密码（至少 6 位）',
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  Row(
-                    children: <Widget>[
-                      AppPrimaryButton(
-                        label: '登录',
-                        onPressed: _busy ? null : () => _submit(register: false),
-                      ),
-                      const SizedBox(width: 8),
-                      AppGhostButton(
-                        label: '注册',
-                        onPressed: _busy
-                            ? null
-                            : () => _submit(register: true),
-                      ),
-                    ],
-                  ),
-                  if (_error != null) ...<Widget>[
-                    const SizedBox(height: 8),
-                    Text(
-                      _error!,
-                      style: context.texts.bodySmall?.copyWith(
-                        color: palette.danger,
-                      ),
-                    ),
-                  ],
-                ],
+          if (!sync.isLoggedIn)
+            _loginCard(context, sync, palette)
+          else
+            _accountCard(context, sync, palette),
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            '登录后写入会自动同步（写后 5 秒、启动 3 秒），冲突默认按「完成优先 + 更新时间新者胜」。本地导入导出不受影响。',
+            style: context.texts.labelSmall,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _loginCard(
+    BuildContext context,
+    SyncController sync,
+    AppPalette palette,
+  ) {
+    return AppCard(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text('登录后自动同步', style: context.texts.titleMedium),
+          const SizedBox(height: 2),
+          Text(
+            '同一账号在手机与电脑之间共享任务、学习、习惯与复盘数据。',
+            style: context.texts.bodySmall,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          AppTextField(
+            controller: _email,
+            dense: true,
+            hintText: '邮箱',
+            keyboardType: TextInputType.emailAddress,
+          ),
+          const SizedBox(height: 6),
+          AppTextField(
+            controller: _password,
+            dense: true,
+            obscureText: true,
+            hintText: '密码（至少 6 位）',
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Row(
+            children: <Widget>[
+              AppPrimaryButton(
+                label: _busy ? '处理中…' : '登录',
+                onPressed: _busy ? null : () => _submit(register: false),
               ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              '登录后本地数据会先上传，再拉取云端增量；未登录时应用完全离线可用。',
-              style: context.texts.labelSmall,
-            ),
-          ] else ...<Widget>[
-            SettingsCardGroup(
-              children: <Widget>[
-                SettingsRow(
-                  icon: Icons.account_circle_outlined,
-                  title: '账号',
-                  subtitle: sync.email,
-                ),
-                SettingsRow(
-                  icon: Icons.dns_outlined,
-                  title: '服务器',
-                  subtitle: sync.baseUrl,
-                ),
-                SettingsRow(
-                  icon: Icons.schedule_outlined,
-                  title: '上次同步',
-                  subtitle: sync.lastSyncedAt == null
-                      ? '尚未同步'
-                      : '${AppDate.friendlyDay(sync.lastSyncedAt!)} ${AppDate.timeLabel(sync.lastSyncedAt!)}',
-                ),
-                SettingsRow(
-                  icon: Icons.cloud_upload_outlined,
-                  title: '待推送变更',
-                  subtitle: '${sync.pendingCount} 条',
-                ),
-                SettingsRow(
-                  icon: Icons.warning_amber_rounded,
-                  title: '待处理冲突',
-                  subtitle: '${sync.conflictCount} 条',
-                  onTap: sync.conflictCount == 0 ? null : _openConflicts,
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Row(
-              children: <Widget>[
-                AppPrimaryButton(
-                  label: _busy ? '同步中…' : '立即同步',
-                  onPressed: _busy ? null : _syncNow,
-                ),
-                const SizedBox(width: 8),
-                AppGhostButton(
-                  label: '退出登录',
-                  tone: palette.danger,
-                  onPressed: () async {
-                    await context.read<SyncController>().logout();
-                    if (!mounted) return;
-                    _toast('已退出登录，本地数据保留');
-                  },
-                ),
-              ],
-            ),
-            if (sync.error != null) ...<Widget>[
-              const SizedBox(height: 8),
-              Text(
-                sync.error!,
-                style: context.texts.bodySmall?.copyWith(
-                  color: palette.danger,
-                ),
+              const SizedBox(width: 8),
+              AppGhostButton(
+                label: '注册新账号',
+                onPressed: _busy ? null : () => _submit(register: true),
               ),
             ],
-            const SizedBox(height: AppSpacing.md),
+          ),
+          if (_error != null) ...<Widget>[
+            const SizedBox(height: 8),
             Text(
-              '写入后 5 秒自动同步；本地导入导出不受影响。冲突默认按「完成优先 + 更新时间新者胜」，可在「待处理冲突」逐条选择。',
+              _error!,
+              style: context.texts.bodySmall?.copyWith(color: palette.danger),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.sm),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  '服务器：${sync.baseUrl}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.texts.labelSmall,
+                ),
+              ),
+              AppGhostButton(
+                label: _showAdvanced ? '收起' : '服务器设置',
+                dense: true,
+                onPressed: () => setState(() => _showAdvanced = !_showAdvanced),
+              ),
+            ],
+          ),
+          if (_showAdvanced) ...<Widget>[
+            const SizedBox(height: 6),
+            AppTextField(
+              controller: _baseUrl,
+              dense: true,
+              hintText: 'http://你的服务器IP:8787',
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '自建服务端地址；修改后点登录生效。',
               style: context.texts.labelSmall,
             ),
           ],
         ],
       ),
+    );
+  }
+
+  Widget _accountCard(
+    BuildContext context,
+    SyncController sync,
+    AppPalette palette,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        SettingsCardGroup(
+          children: <Widget>[
+            SettingsRow(
+              icon: Icons.account_circle_outlined,
+              title: '账号',
+              subtitle: sync.email,
+            ),
+            SettingsRow(
+              icon: Icons.schedule_outlined,
+              title: '上次同步',
+              subtitle: sync.lastSyncedAt == null
+                  ? '正在首次同步…'
+                  : '${AppDate.friendlyDay(sync.lastSyncedAt!)} ${AppDate.timeLabel(sync.lastSyncedAt!)}',
+            ),
+            SettingsRow(
+              icon: Icons.cloud_upload_outlined,
+              title: '待推送变更',
+              subtitle: '${sync.pendingCount} 条',
+            ),
+            SettingsRow(
+              icon: Icons.warning_amber_rounded,
+              title: '待处理冲突',
+              subtitle: '${sync.conflictCount} 条',
+              onTap: sync.conflictCount == 0 ? null : _openConflicts,
+            ),
+            SettingsRow(
+              icon: Icons.dns_outlined,
+              title: '服务器',
+              subtitle: sync.baseUrl,
+              onTap: () => setState(() => _showAdvanced = !_showAdvanced),
+            ),
+          ],
+        ),
+        if (_showAdvanced) ...<Widget>[
+          const SizedBox(height: 8),
+          AppTextField(
+            controller: _baseUrl,
+            dense: true,
+            hintText: 'http://你的服务器IP:8787',
+          ),
+          const SizedBox(height: 4),
+          Align(
+            alignment: Alignment.centerRight,
+            child: AppGhostButton(
+              label: '保存地址',
+              dense: true,
+              onPressed: () async {
+                await sync.setBaseUrl(_baseUrl.text);
+                if (!mounted) return;
+                setState(() => _showAdvanced = false);
+                _toast('服务器地址已保存');
+              },
+            ),
+          ),
+        ],
+        if (sync.error != null) ...<Widget>[
+          const SizedBox(height: 8),
+          Text(
+            sync.error!,
+            style: context.texts.bodySmall?.copyWith(color: palette.danger),
+          ),
+        ],
+        const SizedBox(height: AppSpacing.md),
+        Row(
+          children: <Widget>[
+            AppGhostButton(
+              label: sync.busy ? '同步中…' : '立即同步',
+              onPressed: sync.busy
+                  ? null
+                  : () async {
+                      await sync.syncNow();
+                      if (!mounted) return;
+                      _toast(sync.error ?? '同步完成');
+                    },
+            ),
+            const SizedBox(width: 8),
+            AppGhostButton(
+              label: '退出登录',
+              tone: palette.danger,
+              onPressed: () async {
+                await sync.logout();
+                if (!mounted) return;
+                setState(() => _showAdvanced = false);
+                _toast('已退出登录，本地数据保留');
+              },
+            ),
+          ],
+        ),
+      ],
     );
   }
 }
