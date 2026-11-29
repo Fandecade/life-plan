@@ -1,0 +1,356 @@
+import 'dart:convert';
+
+import 'package:uuid/uuid.dart';
+
+import 'sync_entity.dart';
+
+const _uuid = Uuid();
+
+/// 学习计划状态：草稿 → 已确认 → 进行中 → 已完成（可暂停）。
+enum LearningPlanStatus {
+  draft('草稿'),
+  confirmed('已确认'),
+  inProgress('进行中'),
+  completed('已完成'),
+  paused('已暂停');
+
+  const LearningPlanStatus(this.label);
+
+  final String label;
+
+  static LearningPlanStatus fromName(Object? value) =>
+      LearningPlanStatus.values.firstWhere(
+        (LearningPlanStatus item) => item.name == value,
+        orElse: () => LearningPlanStatus.draft,
+      );
+}
+
+/// 单个学习步骤的完成状态。
+enum LearningStepStatus {
+  notStarted('未开始'),
+  inProgress('进行中'),
+  done('已完成'),
+  skipped('已跳过');
+
+  const LearningStepStatus(this.label);
+
+  final String label;
+
+  static LearningStepStatus fromName(Object? value) =>
+      LearningStepStatus.values.firstWhere(
+        (LearningStepStatus item) => item.name == value,
+        orElse: () => LearningStepStatus.notStarted,
+      );
+}
+
+/// 学习步骤：目标 + 具体操作 + 输出要求 + 完成标准 + 方法标签。
+class LearningStep {
+  const LearningStep({
+    required this.id,
+    required this.title,
+    this.purpose = '',
+    this.actions = const <String>[],
+    this.outputPrompt = '',
+    this.completionCriteria = '',
+    this.methodTags = const <String>[],
+    this.knowledgeTags = const <String>[],
+    this.status = LearningStepStatus.notStarted,
+  });
+
+  final String id;
+  final String title;
+  final String purpose;
+  final List<String> actions;
+  final String outputPrompt;
+  final String completionCriteria;
+  final List<String> methodTags;
+  final List<String> knowledgeTags;
+  final LearningStepStatus status;
+
+  factory LearningStep.create({
+    required String title,
+    String purpose = '',
+    List<String> actions = const <String>[],
+    String outputPrompt = '',
+    String completionCriteria = '',
+    List<String> methodTags = const <String>[],
+    List<String> knowledgeTags = const <String>[],
+  }) => LearningStep(
+    id: _uuid.v4(),
+    title: title,
+    purpose: purpose,
+    actions: actions,
+    outputPrompt: outputPrompt,
+    completionCriteria: completionCriteria,
+    methodTags: methodTags,
+    knowledgeTags: knowledgeTags,
+  );
+
+  LearningStep copyWith({
+    String? title,
+    String? purpose,
+    List<String>? actions,
+    String? outputPrompt,
+    String? completionCriteria,
+    List<String>? methodTags,
+    List<String>? knowledgeTags,
+    LearningStepStatus? status,
+  }) => LearningStep(
+    id: id,
+    title: title ?? this.title,
+    purpose: purpose ?? this.purpose,
+    actions: actions ?? this.actions,
+    outputPrompt: outputPrompt ?? this.outputPrompt,
+    completionCriteria: completionCriteria ?? this.completionCriteria,
+    methodTags: methodTags ?? this.methodTags,
+    knowledgeTags: knowledgeTags ?? this.knowledgeTags,
+    status: status ?? this.status,
+  );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'id': id,
+    'title': title,
+    'purpose': purpose,
+    'actions': actions,
+    'outputPrompt': outputPrompt,
+    'completionCriteria': completionCriteria,
+    'methodTags': methodTags,
+    'knowledgeTags': knowledgeTags,
+    'status': status.name,
+  };
+
+  factory LearningStep.fromJson(Map<String, dynamic> json) => LearningStep(
+    id: json['id'] as String? ?? _uuid.v4(),
+    title: json['title'] as String? ?? '',
+    purpose: json['purpose'] as String? ?? '',
+    actions:
+        (json['actions'] as List<dynamic>?)?.whereType<String>().toList(
+          growable: false,
+        ) ??
+        const <String>[],
+    outputPrompt: json['outputPrompt'] as String? ?? '',
+    completionCriteria: json['completionCriteria'] as String? ?? '',
+    methodTags:
+        (json['methodTags'] as List<dynamic>?)?.whereType<String>().toList(
+          growable: false,
+        ) ??
+        const <String>[],
+    knowledgeTags:
+        (json['knowledgeTags'] as List<dynamic>?)?.whereType<String>().toList(
+          growable: false,
+        ) ??
+        const <String>[],
+    status: LearningStepStatus.fromName(json['status']),
+  );
+}
+
+/// 学习阶段：若干步骤组成一个可检查的阶段。
+class LearningPhase {
+  const LearningPhase({
+    required this.id,
+    required this.title,
+    this.summary = '',
+    this.estimatedMinutes,
+    this.steps = const <LearningStep>[],
+  });
+
+  final String id;
+  final String title;
+  final String summary;
+  final int? estimatedMinutes;
+  final List<LearningStep> steps;
+
+  factory LearningPhase.create({
+    required String title,
+    String summary = '',
+    int? estimatedMinutes,
+    List<LearningStep> steps = const <LearningStep>[],
+  }) => LearningPhase(
+    id: _uuid.v4(),
+    title: title,
+    summary: summary,
+    estimatedMinutes: estimatedMinutes,
+    steps: steps,
+  );
+
+  LearningPhase copyWith({
+    String? title,
+    String? summary,
+    int? estimatedMinutes,
+    List<LearningStep>? steps,
+  }) => LearningPhase(
+    id: id,
+    title: title ?? this.title,
+    summary: summary ?? this.summary,
+    estimatedMinutes: estimatedMinutes ?? this.estimatedMinutes,
+    steps: steps ?? this.steps,
+  );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'id': id,
+    'title': title,
+    'summary': summary,
+    'estimatedMinutes': estimatedMinutes,
+    'steps': steps
+        .map((LearningStep item) => item.toJson())
+        .toList(growable: false),
+  };
+
+  factory LearningPhase.fromJson(Map<String, dynamic> json) => LearningPhase(
+    id: json['id'] as String? ?? _uuid.v4(),
+    title: json['title'] as String? ?? '',
+    summary: json['summary'] as String? ?? '',
+    estimatedMinutes: (json['estimatedMinutes'] as num?)?.toInt(),
+    steps:
+        (json['steps'] as List<dynamic>?)
+            ?.whereType<Map>()
+            .map(
+              (Map item) => LearningStep.fromJson(item.cast<String, dynamic>()),
+            )
+            .toList(growable: false) ??
+        const <LearningStep>[],
+  );
+
+  static String encodeList(List<LearningPhase> phases) => jsonEncode(
+    phases.map((LearningPhase item) => item.toJson()).toList(growable: false),
+  );
+
+  static List<LearningPhase> decodeList(String raw) {
+    try {
+      final Object? decoded = jsonDecode(raw);
+      if (decoded is! List) return const <LearningPhase>[];
+      return decoded
+          .whereType<Map>()
+          .map(
+            (Map item) => LearningPhase.fromJson(item.cast<String, dynamic>()),
+          )
+          .toList(growable: false);
+    } catch (_) {
+      return const <LearningPhase>[];
+    }
+  }
+}
+
+/// AI 学习计划：阶段路线 + 步骤，独立持久化。
+class LearningPlan extends SyncEntity {
+  const LearningPlan({
+    required super.id,
+    required super.createdAt,
+    required super.updatedAt,
+    required this.title,
+    this.taskId,
+    this.goal = '',
+    this.basics = '',
+    this.timeBudgetMinutes,
+    this.status = LearningPlanStatus.draft,
+    this.version = 1,
+    this.phasesJson = '[]',
+    this.createdBy = 'user',
+    super.deletedAt,
+    super.syncStatus,
+  });
+
+  final String? taskId;
+  final String title;
+  final String goal;
+  final String basics;
+  final int? timeBudgetMinutes;
+  final LearningPlanStatus status;
+  final int version;
+  final String phasesJson;
+
+  /// ai / user
+  final String createdBy;
+
+  List<LearningPhase> get phases => LearningPhase.decodeList(phasesJson);
+
+  factory LearningPlan.create({
+    required String title,
+    String? taskId,
+    String goal = '',
+    String basics = '',
+    int? timeBudgetMinutes,
+    LearningPlanStatus status = LearningPlanStatus.draft,
+    List<LearningPhase> phases = const <LearningPhase>[],
+    String createdBy = 'user',
+  }) {
+    final DateTime now = DateTime.now();
+    return LearningPlan(
+      id: _uuid.v4(),
+      createdAt: now,
+      updatedAt: now,
+      title: title,
+      taskId: taskId,
+      goal: goal,
+      basics: basics,
+      timeBudgetMinutes: timeBudgetMinutes,
+      status: status,
+      phasesJson: LearningPhase.encodeList(phases),
+      createdBy: createdBy,
+    );
+  }
+
+  LearningPlan copyWith({
+    String? title,
+    String? goal,
+    String? basics,
+    int? timeBudgetMinutes,
+    LearningPlanStatus? status,
+    int? version,
+    List<LearningPhase>? phases,
+    String? phasesJson,
+    String? createdBy,
+    DateTime? updatedAt,
+    DateTime? deletedAt,
+    bool clearDeletedAt = false,
+    SyncStatus? syncStatus,
+  }) => LearningPlan(
+    id: id,
+    createdAt: createdAt,
+    updatedAt: updatedAt ?? DateTime.now(),
+    taskId: taskId,
+    title: title ?? this.title,
+    goal: goal ?? this.goal,
+    basics: basics ?? this.basics,
+    timeBudgetMinutes: timeBudgetMinutes ?? this.timeBudgetMinutes,
+    status: status ?? this.status,
+    version: version ?? this.version,
+    phasesJson:
+        phasesJson ??
+        (phases == null ? this.phasesJson : LearningPhase.encodeList(phases)),
+    createdBy: createdBy ?? this.createdBy,
+    deletedAt: clearDeletedAt ? null : (deletedAt ?? this.deletedAt),
+    syncStatus: syncStatus ?? this.syncStatus,
+  );
+
+  @override
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    ...baseToJson(),
+    'taskId': taskId,
+    'title': title,
+    'goal': goal,
+    'basics': basics,
+    'timeBudgetMinutes': timeBudgetMinutes,
+    'status': status.name,
+    'version': version,
+    'phasesJson': phasesJson,
+    'createdBy': createdBy,
+  };
+
+  factory LearningPlan.fromJson(Map<String, dynamic> json) => LearningPlan(
+    id: json['id'] as String? ?? _uuid.v4(),
+    createdAt: parseDate(json['createdAt']),
+    updatedAt: parseDate(json['updatedAt']),
+    taskId: json['taskId'] as String?,
+    title: json['title'] as String? ?? '',
+    goal: json['goal'] as String? ?? '',
+    basics: json['basics'] as String? ?? '',
+    timeBudgetMinutes: (json['timeBudgetMinutes'] as num?)?.toInt(),
+    status: LearningPlanStatus.fromName(json['status']),
+    version: (json['version'] as num?)?.toInt() ?? 1,
+    phasesJson: json['phasesJson'] as String? ?? '[]',
+    createdBy: json['createdBy'] as String? ?? 'user',
+    deletedAt: parseNullableDate(json['deletedAt']),
+    syncStatus: SyncStatus.fromName(json['syncStatus']),
+  );
+}

@@ -38,6 +38,7 @@ class AppBootstrap {
     required this.timeBlocks,
     required this.learningSessions,
     required this.learningReviews,
+    required this.learningPlans,
     required this.weeklyRoutines,
     required this.routineExceptions,
     required this.reviewLogs,
@@ -71,6 +72,7 @@ class AppBootstrap {
   final TimeBlockRepository timeBlocks;
   final LearningSessionRepository learningSessions;
   final LearningReviewRepository learningReviews;
+  final LearningPlanRepository learningPlans;
   final WeeklyRoutineRepository weeklyRoutines;
   final RoutineExceptionRepository routineExceptions;
   final ReviewLogRepository reviewLogs;
@@ -110,6 +112,9 @@ class AppBootstrap {
         LearningSessionRepository(db.learningSessions);
     final LearningReviewRepository learningReviews = LearningReviewRepository(
       db.learningReviews,
+    );
+    final LearningPlanRepository learningPlans = LearningPlanRepository(
+      db.learningPlans,
     );
     final WeeklyRoutineRepository weeklyRoutines = WeeklyRoutineRepository(
       db.weeklyRoutines,
@@ -228,6 +233,7 @@ class AppBootstrap {
       habits: foggHabits,
       reviewLogs: reviewLogs,
       learningSessions: learningSessions,
+      learningPlans: learningPlans,
       undoBox: db.settings,
     );
     final AiAssistantService aiAssistant = AiAssistantService(
@@ -253,6 +259,7 @@ class AppBootstrap {
       timeBlocks: timeBlocks,
       learningSessions: learningSessions,
       learningReviews: learningReviews,
+      learningPlans: learningPlans,
       weeklyRoutines: weeklyRoutines,
       routineExceptions: routineExceptions,
       reviewLogs: reviewLogs,

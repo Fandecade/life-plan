@@ -11,6 +11,7 @@ class LocalDatabase {
   static const String boxTimeBlocks = 'time_blocks';
   static const String boxLearningSessions = 'learning_sessions';
   static const String boxLearningReviews = 'learning_reviews';
+  static const String boxLearningPlans = 'learning_plans';
   static const String boxWeeklyRoutines = 'weekly_routines';
   static const String boxRoutineExceptions = 'routine_exceptions';
   static const String boxFoggHabits = 'fogg_habits';
@@ -30,6 +31,7 @@ class LocalDatabase {
   late final Box<String> timeBlocks;
   late final Box<String> learningSessions;
   late final Box<String> learningReviews;
+  late final Box<String> learningPlans;
   late final Box<String> weeklyRoutines;
   late final Box<String> routineExceptions;
   late final Box<String> foggHabits;
@@ -57,6 +59,7 @@ class LocalDatabase {
     timeBlocks = await Hive.openBox<String>(boxTimeBlocks);
     learningSessions = await Hive.openBox<String>(boxLearningSessions);
     learningReviews = await Hive.openBox<String>(boxLearningReviews);
+    learningPlans = await Hive.openBox<String>(boxLearningPlans);
     weeklyRoutines = await Hive.openBox<String>(boxWeeklyRoutines);
     routineExceptions = await Hive.openBox<String>(boxRoutineExceptions);
     foggHabits = await Hive.openBox<String>(boxFoggHabits);
@@ -78,6 +81,7 @@ class LocalDatabase {
     timeBlocks,
     learningSessions,
     learningReviews,
+    learningPlans,
     weeklyRoutines,
     routineExceptions,
     foggHabits,

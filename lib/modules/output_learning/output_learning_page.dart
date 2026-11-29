@@ -15,6 +15,7 @@ import '../../core/widgets/app_text_field.dart';
 import '../../core/widgets/state_views.dart';
 import 'artifact_dialog.dart';
 import 'learning_common.dart';
+import 'learning_plan_page.dart';
 import 'learning_review_flow.dart';
 import 'learning_session_flow.dart';
 
@@ -182,6 +183,16 @@ class _OutputLearningPageState extends State<OutputLearningPage> {
                   ),
                 ),
                 const SizedBox(width: AppSpacing.sm),
+                AppGhostButton(
+                  label: '学习计划',
+                  dense: true,
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const LearningPlanPage(),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.xs),
                 AppPrimaryButton(
                   label: '新建学习',
                   icon: Icons.add_rounded,

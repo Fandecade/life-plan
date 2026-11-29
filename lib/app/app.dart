@@ -72,6 +72,9 @@ class LifePlannerApp extends StatelessWidget {
         ChangeNotifierProvider<LearningReviewRepository>.value(
           value: bootstrap.learningReviews,
         ),
+        ChangeNotifierProvider<LearningPlanRepository>.value(
+          value: bootstrap.learningPlans,
+        ),
         ChangeNotifierProvider<WeeklyRoutineRepository>.value(
           value: bootstrap.weeklyRoutines,
         ),

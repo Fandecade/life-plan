@@ -18,9 +18,9 @@ enum ArtifactType {
   final String label;
 
   static ArtifactType fromName(Object? value) => ArtifactType.values.firstWhere(
-        (type) => type.name == value,
-        orElse: () => ArtifactType.explanation,
-      );
+    (type) => type.name == value,
+    orElse: () => ArtifactType.explanation,
+  );
 }
 
 /// 能力证据（Artifact）：一次学习或项目产出中可被复用的成果。
@@ -97,8 +97,9 @@ class Artifact extends SyncEntity {
       updatedAt: updatedAt ?? DateTime.now(),
       title: title ?? this.title,
       type: type ?? this.type,
-      capabilityId:
-          clearCapability ? null : (capabilityId ?? this.capabilityId),
+      capabilityId: clearCapability
+          ? null
+          : (capabilityId ?? this.capabilityId),
       actionItemId: actionItemId ?? this.actionItemId,
       sessionId: sessionId ?? this.sessionId,
       url: url ?? this.url,
@@ -110,15 +111,15 @@ class Artifact extends SyncEntity {
 
   @override
   Map<String, dynamic> toJson() => <String, dynamic>{
-        ...baseToJson(),
-        'title': title,
-        'type': type.name,
-        'capabilityId': capabilityId,
-        'actionItemId': actionItemId,
-        'sessionId': sessionId,
-        'url': url,
-        'note': note,
-      };
+    ...baseToJson(),
+    'title': title,
+    'type': type.name,
+    'capabilityId': capabilityId,
+    'actionItemId': actionItemId,
+    'sessionId': sessionId,
+    'url': url,
+    'note': note,
+  };
 
   factory Artifact.fromJson(Map<String, dynamic> json) {
     return Artifact(

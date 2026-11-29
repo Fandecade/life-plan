@@ -14,7 +14,8 @@ enum ExecutionMode {
 
   final String label;
 
-  static ExecutionMode fromName(Object? value) => ExecutionMode.values.firstWhere(
+  static ExecutionMode fromName(Object? value) =>
+      ExecutionMode.values.firstWhere(
         (mode) => mode.name == value,
         orElse: () => ExecutionMode.standard,
       );
@@ -49,7 +50,8 @@ enum ActionItemStatus {
 
   final String label;
 
-  static ActionItemStatus fromName(Object? value) => ActionItemStatus.values.firstWhere(
+  static ActionItemStatus fromName(Object? value) =>
+      ActionItemStatus.values.firstWhere(
         (status) => status.name == value,
         orElse: () => ActionItemStatus.inbox,
       );
@@ -184,13 +186,16 @@ class ActionItem extends SyncEntity {
       createdAt: createdAt,
       updatedAt: updatedAt ?? DateTime.now(),
       title: title ?? this.title,
-      capabilityId: clearCapability ? null : (capabilityId ?? this.capabilityId),
+      capabilityId: clearCapability
+          ? null
+          : (capabilityId ?? this.capabilityId),
       parentId: clearParent ? null : (parentId ?? this.parentId),
       projectId: clearProject ? null : (projectId ?? this.projectId),
       note: note ?? this.note,
       executionMode: executionMode ?? this.executionMode,
-      estimatedMinutes:
-          clearEstimatedMinutes ? null : (estimatedMinutes ?? this.estimatedMinutes),
+      estimatedMinutes: clearEstimatedMinutes
+          ? null
+          : (estimatedMinutes ?? this.estimatedMinutes),
       status: status ?? this.status,
       posX: posX ?? this.posX,
       posY: posY ?? this.posY,
@@ -209,24 +214,24 @@ class ActionItem extends SyncEntity {
 
   @override
   Map<String, dynamic> toJson() => <String, dynamic>{
-        ...baseToJson(),
-        'capabilityId': capabilityId,
-        'parentId': parentId,
-        'projectId': projectId,
-        'title': title,
-        'note': note,
-        'executionMode': executionMode.name,
-        'estimatedMinutes': estimatedMinutes,
-        'status': status.name,
-        'posX': posX,
-        'posY': posY,
-        'completedAt': completedAt?.toIso8601String(),
-        'dueDate': dueDate?.toIso8601String(),
-        'scheduledDate': scheduledDate?.toIso8601String(),
-        'isCollapsed': isCollapsed,
-        'ifThenText': ifThenText,
-        'cognitiveLoad': cognitiveLoad.name,
-      };
+    ...baseToJson(),
+    'capabilityId': capabilityId,
+    'parentId': parentId,
+    'projectId': projectId,
+    'title': title,
+    'note': note,
+    'executionMode': executionMode.name,
+    'estimatedMinutes': estimatedMinutes,
+    'status': status.name,
+    'posX': posX,
+    'posY': posY,
+    'completedAt': completedAt?.toIso8601String(),
+    'dueDate': dueDate?.toIso8601String(),
+    'scheduledDate': scheduledDate?.toIso8601String(),
+    'isCollapsed': isCollapsed,
+    'ifThenText': ifThenText,
+    'cognitiveLoad': cognitiveLoad.name,
+  };
 
   factory ActionItem.fromJson(Map<String, dynamic> json) {
     return ActionItem(

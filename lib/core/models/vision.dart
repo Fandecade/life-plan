@@ -88,16 +88,16 @@ class Vision extends SyncEntity {
 
   @override
   Map<String, dynamic> toJson() => <String, dynamic>{
-        ...baseToJson(),
-        'title': title,
-        'description': description,
-        'timeHorizon': timeHorizon,
-        'colorHex': colorHex,
-        'posX': posX,
-        'posY': posY,
-        'isCollapsed': isCollapsed,
-        'sortOrder': sortOrder,
-      };
+    ...baseToJson(),
+    'title': title,
+    'description': description,
+    'timeHorizon': timeHorizon,
+    'colorHex': colorHex,
+    'posX': posX,
+    'posY': posY,
+    'isCollapsed': isCollapsed,
+    'sortOrder': sortOrder,
+  };
 
   factory Vision.fromJson(Map<String, dynamic> json) {
     return Vision(

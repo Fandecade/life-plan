@@ -91,14 +91,18 @@ class TimeBlock extends SyncEntity {
       title: title ?? this.title,
       startAt: startAt ?? this.startAt,
       endAt: endAt ?? this.endAt,
-      actionItemId: clearActionItem ? null : (actionItemId ?? this.actionItemId),
-      learningReviewId:
-          clearLearningReview ? null : (learningReviewId ?? this.learningReviewId),
+      actionItemId: clearActionItem
+          ? null
+          : (actionItemId ?? this.actionItemId),
+      learningReviewId: clearLearningReview
+          ? null
+          : (learningReviewId ?? this.learningReviewId),
       routineId: clearRoutine ? null : (routineId ?? this.routineId),
       isCompleted: isCompleted ?? this.isCompleted,
       isOverridden: isOverridden ?? this.isOverridden,
-      actualMinutes:
-          clearActualMinutes ? null : (actualMinutes ?? this.actualMinutes),
+      actualMinutes: clearActualMinutes
+          ? null
+          : (actualMinutes ?? this.actualMinutes),
       deletedAt: clearDeletedAt ? null : (deletedAt ?? this.deletedAt),
       syncStatus: syncStatus ?? this.syncStatus,
     );
@@ -106,17 +110,17 @@ class TimeBlock extends SyncEntity {
 
   @override
   Map<String, dynamic> toJson() => <String, dynamic>{
-        ...baseToJson(),
-        'actionItemId': actionItemId,
-        'learningReviewId': learningReviewId,
-        'routineId': routineId,
-        'title': title,
-        'startAt': startAt.toIso8601String(),
-        'endAt': endAt.toIso8601String(),
-        'isCompleted': isCompleted,
-        'isOverridden': isOverridden,
-        'actualMinutes': actualMinutes,
-      };
+    ...baseToJson(),
+    'actionItemId': actionItemId,
+    'learningReviewId': learningReviewId,
+    'routineId': routineId,
+    'title': title,
+    'startAt': startAt.toIso8601String(),
+    'endAt': endAt.toIso8601String(),
+    'isCompleted': isCompleted,
+    'isOverridden': isOverridden,
+    'actualMinutes': actualMinutes,
+  };
 
   factory TimeBlock.fromJson(Map<String, dynamic> json) {
     return TimeBlock(

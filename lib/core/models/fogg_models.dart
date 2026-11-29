@@ -18,9 +18,9 @@ enum AnchorPeriod {
   final String label;
 
   static AnchorPeriod fromName(Object? value) => AnchorPeriod.values.firstWhere(
-        (period) => period.name == value,
-        orElse: () => AnchorPeriod.anytime,
-      );
+    (period) => period.name == value,
+    orElse: () => AnchorPeriod.anytime,
+  );
 }
 
 /// 5 维能力阻力（时间 / 金钱 / 体力 / 脑力 / 日程习惯）。
@@ -41,17 +41,21 @@ class FrictionProfile {
   final bool routine;
   final String note;
 
-  int get count => <bool>[time, money, energy, brain, routine]
-      .where((bool flag) => flag)
-      .length;
+  int get count => <bool>[
+    time,
+    money,
+    energy,
+    brain,
+    routine,
+  ].where((bool flag) => flag).length;
 
   List<String> get labels => <String>[
-        if (time) '时间',
-        if (money) '金钱',
-        if (energy) '体力',
-        if (brain) '脑力',
-        if (routine) '日程习惯',
-      ];
+    if (time) '时间',
+    if (money) '金钱',
+    if (energy) '体力',
+    if (brain) '脑力',
+    if (routine) '日程习惯',
+  ];
 
   FrictionProfile copyWith({
     bool? time,
@@ -72,15 +76,16 @@ class FrictionProfile {
   }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'time': time,
-        'money': money,
-        'energy': energy,
-        'brain': brain,
-        'routine': routine,
-        'note': note,
-      };
+    'time': time,
+    'money': money,
+    'energy': energy,
+    'brain': brain,
+    'routine': routine,
+    'note': note,
+  };
 
-  factory FrictionProfile.fromJson(Map<String, dynamic> json) => FrictionProfile(
+  factory FrictionProfile.fromJson(Map<String, dynamic> json) =>
+      FrictionProfile(
         time: json['time'] as bool? ?? false,
         money: json['money'] as bool? ?? false,
         energy: json['energy'] as bool? ?? false,
@@ -93,7 +98,8 @@ class FrictionProfile {
     try {
       final Object? json = jsonDecode(raw);
       if (json is Map<String, dynamic>) return FrictionProfile.fromJson(json);
-      if (json is Map) return FrictionProfile.fromJson(json.cast<String, dynamic>());
+      if (json is Map)
+        return FrictionProfile.fromJson(json.cast<String, dynamic>());
     } catch (_) {
       // 坏数据回退为空阻力。
     }
@@ -188,10 +194,12 @@ class FoggHabit extends SyncEntity {
       updatedAt: updatedAt ?? DateTime.now(),
       anchorPrompt: anchorPrompt ?? this.anchorPrompt,
       tinyBehavior: tinyBehavior ?? this.tinyBehavior,
-      linkedCapabilityId:
-          clearLinkedCapability ? null : (linkedCapabilityId ?? this.linkedCapabilityId),
-      linkedActionItemId:
-          clearLinkedActionItem ? null : (linkedActionItemId ?? this.linkedActionItemId),
+      linkedCapabilityId: clearLinkedCapability
+          ? null
+          : (linkedCapabilityId ?? this.linkedCapabilityId),
+      linkedActionItemId: clearLinkedActionItem
+          ? null
+          : (linkedActionItemId ?? this.linkedActionItemId),
       anchorPeriod: anchorPeriod ?? this.anchorPeriod,
       celebration: celebration ?? this.celebration,
       frictionsJson: frictions == null ? frictionsJson : frictions.encode(),
@@ -205,18 +213,18 @@ class FoggHabit extends SyncEntity {
 
   @override
   Map<String, dynamic> toJson() => <String, dynamic>{
-        ...baseToJson(),
-        'linkedCapabilityId': linkedCapabilityId,
-        'linkedActionItemId': linkedActionItemId,
-        'anchorPrompt': anchorPrompt,
-        'tinyBehavior': tinyBehavior,
-        'anchorPeriod': anchorPeriod.name,
-        'celebration': celebration,
-        'frictionsJson': frictionsJson,
-        'abilityFrictionTip': abilityFrictionTip,
-        'motivationNote': motivationNote,
-        'isActive': isActive,
-      };
+    ...baseToJson(),
+    'linkedCapabilityId': linkedCapabilityId,
+    'linkedActionItemId': linkedActionItemId,
+    'anchorPrompt': anchorPrompt,
+    'tinyBehavior': tinyBehavior,
+    'anchorPeriod': anchorPeriod.name,
+    'celebration': celebration,
+    'frictionsJson': frictionsJson,
+    'abilityFrictionTip': abilityFrictionTip,
+    'motivationNote': motivationNote,
+    'isActive': isActive,
+  };
 
   factory FoggHabit.fromJson(Map<String, dynamic> json) {
     return FoggHabit(
@@ -306,13 +314,13 @@ class HabitLog extends SyncEntity {
 
   @override
   Map<String, dynamic> toJson() => <String, dynamic>{
-        ...baseToJson(),
-        'habitId': habitId,
-        'dateKey': dateKey,
-        'isCompleted': isCompleted,
-        'isExtra': isExtra,
-        'adjustmentNote': adjustmentNote,
-      };
+    ...baseToJson(),
+    'habitId': habitId,
+    'dateKey': dateKey,
+    'isCompleted': isCompleted,
+    'isExtra': isExtra,
+    'adjustmentNote': adjustmentNote,
+  };
 
   factory HabitLog.fromJson(Map<String, dynamic> json) {
     return HabitLog(
@@ -406,14 +414,14 @@ class BehaviorCandidate extends SyncEntity {
 
   @override
   Map<String, dynamic> toJson() => <String, dynamic>{
-        ...baseToJson(),
-        'title': title,
-        'impact': impact,
-        'effort': effort,
-        'isSelected': isSelected,
-        'mapX': mapX,
-        'mapY': mapY,
-      };
+    ...baseToJson(),
+    'title': title,
+    'impact': impact,
+    'effort': effort,
+    'isSelected': isSelected,
+    'mapX': mapX,
+    'mapY': mapY,
+  };
 
   factory BehaviorCandidate.fromJson(Map<String, dynamic> json) {
     return BehaviorCandidate(
@@ -489,16 +497,16 @@ class HabitRecipeVersion extends SyncEntity {
 
   @override
   Map<String, dynamic> toJson() => <String, dynamic>{
-        ...baseToJson(),
-        'habitId': habitId,
-        'revision': revision,
-        'anchorPrompt': anchorPrompt,
-        'tinyBehavior': tinyBehavior,
-        'celebration': celebration,
-        'frictionsJson': frictionsJson,
-        'note': note,
-        'completedIn7Days': completedIn7Days,
-      };
+    ...baseToJson(),
+    'habitId': habitId,
+    'revision': revision,
+    'anchorPrompt': anchorPrompt,
+    'tinyBehavior': tinyBehavior,
+    'celebration': celebration,
+    'frictionsJson': frictionsJson,
+    'note': note,
+    'completedIn7Days': completedIn7Days,
+  };
 
   factory HabitRecipeVersion.fromJson(Map<String, dynamic> json) {
     return HabitRecipeVersion(

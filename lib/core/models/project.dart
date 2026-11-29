@@ -35,23 +35,20 @@ class ProjectStage {
   final String title;
   final bool done;
 
-  ProjectStage copyWith({String? title, bool? done}) => ProjectStage(
-        id: id,
-        title: title ?? this.title,
-        done: done ?? this.done,
-      );
+  ProjectStage copyWith({String? title, bool? done}) =>
+      ProjectStage(id: id, title: title ?? this.title, done: done ?? this.done);
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'id': id,
-        'title': title,
-        'done': done,
-      };
+    'id': id,
+    'title': title,
+    'done': done,
+  };
 
   factory ProjectStage.fromJson(Map<String, dynamic> json) => ProjectStage(
-        id: json['id'] as String? ?? _uuid.v4(),
-        title: json['title'] as String? ?? '',
-        done: json['done'] as bool? ?? false,
-      );
+    id: json['id'] as String? ?? _uuid.v4(),
+    title: json['title'] as String? ?? '',
+    done: json['done'] as bool? ?? false,
+  );
 }
 
 /// 项目：综合实践载体，可关联多项能力、阶段、验收标准与产物证据。
@@ -97,8 +94,9 @@ class Project extends SyncEntity {
       if (json is List) {
         return json
             .whereType<Map>()
-            .map((Map item) =>
-                ProjectStage.fromJson(item.cast<String, dynamic>()))
+            .map(
+              (Map item) => ProjectStage.fromJson(item.cast<String, dynamic>()),
+            )
             .where((ProjectStage stage) => stage.title.trim().isNotEmpty)
             .toList(growable: false);
       }
@@ -106,11 +104,9 @@ class Project extends SyncEntity {
     return const <ProjectStage>[];
   }
 
-  int get doneStages =>
-      stages.where((ProjectStage stage) => stage.done).length;
+  int get doneStages => stages.where((ProjectStage stage) => stage.done).length;
 
-  double get stageProgress =>
-      stages.isEmpty ? 0 : doneStages / stages.length;
+  double get stageProgress => stages.isEmpty ? 0 : doneStages / stages.length;
 
   factory Project.create({
     required String title,
@@ -131,8 +127,9 @@ class Project extends SyncEntity {
       goal: goal,
       status: status,
       capabilityIdsJson: jsonEncode(capabilityIds),
-      stagesJson:
-          jsonEncode(stages.map((ProjectStage stage) => stage.toJson()).toList()),
+      stagesJson: jsonEncode(
+        stages.map((ProjectStage stage) => stage.toJson()).toList(),
+      ),
       acceptance: acceptance,
       artifactUrl: artifactUrl.trim(),
       note: note,
@@ -172,16 +169,16 @@ class Project extends SyncEntity {
 
   @override
   Map<String, dynamic> toJson() => <String, dynamic>{
-        ...baseToJson(),
-        'title': title,
-        'goal': goal,
-        'status': status.name,
-        'capabilityIdsJson': capabilityIdsJson,
-        'stagesJson': stagesJson,
-        'acceptance': acceptance,
-        'artifactUrl': artifactUrl,
-        'note': note,
-      };
+    ...baseToJson(),
+    'title': title,
+    'goal': goal,
+    'status': status.name,
+    'capabilityIdsJson': capabilityIdsJson,
+    'stagesJson': stagesJson,
+    'acceptance': acceptance,
+    'artifactUrl': artifactUrl,
+    'note': note,
+  };
 
   factory Project.fromJson(Map<String, dynamic> json) {
     return Project(

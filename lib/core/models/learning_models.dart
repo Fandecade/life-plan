@@ -52,6 +52,10 @@ class LearningSession extends SyncEntity {
     this.title = '',
     this.learningType = LearningType.declarative,
     this.mode = LearningMode.full,
+    this.planId = '',
+    this.phaseId = '',
+    this.stepId = '',
+    this.stepOutputsJson = '[]',
     this.stepsDataJson = '{}',
     this.currentStepIndex = 0,
     this.elapsedSeconds = 0,
@@ -67,6 +71,14 @@ class LearningSession extends SyncEntity {
   final String title;
   final LearningType learningType;
   final LearningMode mode;
+
+  /// 关联的 P0 学习计划；旧会话为空。
+  final String planId;
+  final String phaseId;
+  final String stepId;
+
+  /// 每步输出记录：`[{stepId, output, blockers, link, completedAt}]`。
+  final String stepOutputsJson;
   final String stepsDataJson;
   final int currentStepIndex;
 
@@ -97,6 +109,10 @@ class LearningSession extends SyncEntity {
     String? title,
     LearningType? learningType,
     LearningMode? mode,
+    String? planId,
+    String? phaseId,
+    String? stepId,
+    String? stepOutputsJson,
     String? stepsDataJson,
     int? currentStepIndex,
     int? elapsedSeconds,
@@ -116,6 +132,10 @@ class LearningSession extends SyncEntity {
       title: title ?? this.title,
       learningType: learningType ?? this.learningType,
       mode: mode ?? this.mode,
+      planId: planId ?? this.planId,
+      phaseId: phaseId ?? this.phaseId,
+      stepId: stepId ?? this.stepId,
+      stepOutputsJson: stepOutputsJson ?? this.stepOutputsJson,
       stepsDataJson: stepsDataJson ?? this.stepsDataJson,
       currentStepIndex: currentStepIndex ?? this.currentStepIndex,
       elapsedSeconds: elapsedSeconds ?? this.elapsedSeconds,
@@ -133,6 +153,10 @@ class LearningSession extends SyncEntity {
     'title': title,
     'learningType': learningType.name,
     'mode': mode.name,
+    'planId': planId,
+    'phaseId': phaseId,
+    'stepId': stepId,
+    'stepOutputsJson': stepOutputsJson,
     'stepsDataJson': stepsDataJson,
     'currentStepIndex': currentStepIndex,
     'elapsedSeconds': elapsedSeconds,
@@ -149,6 +173,10 @@ class LearningSession extends SyncEntity {
       title: json['title'] as String? ?? '',
       learningType: LearningType.fromName(json['learningType']),
       mode: LearningMode.fromName(json['mode']),
+      planId: json['planId'] as String? ?? '',
+      phaseId: json['phaseId'] as String? ?? '',
+      stepId: json['stepId'] as String? ?? '',
+      stepOutputsJson: json['stepOutputsJson'] as String? ?? '[]',
       stepsDataJson: json['stepsDataJson'] as String? ?? '{}',
       currentStepIndex: (json['currentStepIndex'] as num?)?.toInt() ?? 0,
       elapsedSeconds: (json['elapsedSeconds'] as num?)?.toInt() ?? 0,

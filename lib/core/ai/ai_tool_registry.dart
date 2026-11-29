@@ -391,6 +391,74 @@ class AiToolRegistry {
         'required': <String>['title'],
       },
     ),
+    AiToolSpec(
+      name: 'create_learning_plan',
+      description: '生成学习计划草稿：3–5 个阶段，每阶段 2–4 步；每步含目标/操作/输出要求/完成标准。',
+      parameters: <String, dynamic>{
+        'type': 'object',
+        'properties': <String, dynamic>{
+          'title': <String, dynamic>{'type': 'string'},
+          'taskTitle': <String, dynamic>{'type': 'string'},
+          'goal': <String, dynamic>{'type': 'string'},
+          'basics': <String, dynamic>{'type': 'string'},
+          'timeBudgetMinutes': <String, dynamic>{'type': 'integer'},
+          'phases': <String, dynamic>{
+            'type': 'array',
+            'items': <String, dynamic>{
+              'type': 'object',
+              'properties': <String, dynamic>{
+                'title': <String, dynamic>{'type': 'string'},
+                'summary': <String, dynamic>{'type': 'string'},
+                'estimatedMinutes': <String, dynamic>{'type': 'integer'},
+                'steps': <String, dynamic>{
+                  'type': 'array',
+                  'items': <String, dynamic>{
+                    'type': 'object',
+                    'properties': <String, dynamic>{
+                      'title': <String, dynamic>{'type': 'string'},
+                      'purpose': <String, dynamic>{'type': 'string'},
+                      'actions': <String, dynamic>{
+                        'type': 'array',
+                        'items': <String, dynamic>{'type': 'string'},
+                      },
+                      'outputPrompt': <String, dynamic>{'type': 'string'},
+                      'completionCriteria': <String, dynamic>{'type': 'string'},
+                      'methodTags': <String, dynamic>{
+                        'type': 'array',
+                        'items': <String, dynamic>{'type': 'string'},
+                      },
+                      'knowledgeTags': <String, dynamic>{
+                        'type': 'array',
+                        'items': <String, dynamic>{'type': 'string'},
+                      },
+                    },
+                    'required': <String>['title'],
+                  },
+                },
+              },
+              'required': <String>['title', 'steps'],
+            },
+          },
+        },
+        'required': <String>['title', 'phases'],
+      },
+    ),
+    AiToolSpec(
+      name: 'regenerate_followup_steps',
+      description: '重生成学习计划的后续阶段（不推翻已完成阶段）。',
+      parameters: <String, dynamic>{
+        'type': 'object',
+        'properties': <String, dynamic>{
+          'planTitle': <String, dynamic>{'type': 'string'},
+          'fromPhaseId': <String, dynamic>{'type': 'string'},
+          'phases': <String, dynamic>{
+            'type': 'array',
+            'items': <String, dynamic>{'type': 'object'},
+          },
+        },
+        'required': <String>['planTitle', 'phases'],
+      },
+    ),
   ];
 
   Future<Map<String, dynamic>> execute(
@@ -572,6 +640,18 @@ class AiToolRegistry {
           'create_learning',
           arguments,
           '新建学习「${_text(arguments['title'])}」',
+        );
+      case 'create_learning_plan':
+        return _draft(
+          'create_learning_plan',
+          arguments,
+          '生成学习计划「${_text(arguments['title'])}」',
+        );
+      case 'regenerate_followup_steps':
+        return _draft(
+          'regenerate_followup_steps',
+          arguments,
+          '重生成计划「${_text(arguments['planTitle'])}」的后续步骤',
         );
       default:
         return <String, dynamic>{'error': '未知工具：$name'};

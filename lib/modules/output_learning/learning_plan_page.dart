@@ -1,0 +1,727 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../app/theme/app_colors.dart';
+import '../../app/theme/app_theme.dart';
+import '../../core/database/repositories.dart';
+import '../../core/models/models.dart';
+import '../../core/widgets/app_button.dart';
+import '../../core/widgets/app_card.dart';
+import '../../core/widgets/app_sheet.dart';
+import '../../core/widgets/app_text_field.dart';
+import '../../core/widgets/state_views.dart';
+import 'learning_plan_execution_page.dart';
+
+/// 学习计划：列表 → 阶段/步骤确认与编辑 → 逐阶段执行。
+class LearningPlanPage extends StatelessWidget {
+  const LearningPlanPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = context.palette;
+    final List<LearningPlan> plans = context
+        .watch<LearningPlanRepository>()
+        .all;
+
+    return Scaffold(
+      backgroundColor: palette.background,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        title: Text('学习计划', style: context.texts.titleLarge),
+        actions: <Widget>[
+          IconButton(
+            tooltip: '新建计划',
+            onPressed: () => _createPlan(context),
+            icon: const Icon(Icons.add_rounded),
+          ),
+        ],
+      ),
+      body: plans.isEmpty
+          ? const EmptyState(
+              icon: Icons.route_outlined,
+              title: '还没有学习计划',
+              description: '新建计划，或让 AI 助手生成一份阶段化学习路线。',
+            )
+          : ListView.separated(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              itemCount: plans.length,
+              separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
+              itemBuilder: (BuildContext context, int index) =>
+                  _planCard(context, plans[index]),
+            ),
+    );
+  }
+
+  Future<void> _createPlan(BuildContext context) async {
+    final LearningPlan? plan = await _openPlanEditor(context);
+    if (plan == null || !context.mounted) return;
+    await context.read<LearningPlanRepository>().put(plan);
+    if (!context.mounted) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => _PlanDetailPage(planId: plan.id)),
+    );
+  }
+
+  Widget _planCard(BuildContext context, LearningPlan plan) {
+    final AppPalette palette = context.palette;
+    final List<LearningPhase> phases = plan.phases;
+    final int total = phases.fold<int>(
+      0,
+      (int sum, LearningPhase phase) => sum + phase.steps.length,
+    );
+    final int done = phases.fold<int>(
+      0,
+      (int sum, LearningPhase phase) =>
+          sum +
+          phase.steps
+              .where(
+                (LearningStep step) => step.status == LearningStepStatus.done,
+              )
+              .length,
+    );
+    return AppCard(
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => _PlanDetailPage(planId: plan.id),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  plan.title,
+                  style: context.texts.titleMedium,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              AppGhostButton(
+                label: plan.status.label,
+                dense: true,
+                onPressed: null,
+              ),
+            ],
+          ),
+          if (plan.goal.trim().isNotEmpty) ...<Widget>[
+            const SizedBox(height: 4),
+            Text(plan.goal, style: context.texts.bodySmall),
+          ],
+          const SizedBox(height: 8),
+          Text(
+            '${phases.length} 个阶段 · $done/$total 步完成'
+            '${plan.timeBudgetMinutes == null ? '' : ' · 预算 ${plan.timeBudgetMinutes} 分钟'}',
+            style: context.texts.labelSmall,
+          ),
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+            child: LinearProgressIndicator(
+              minHeight: 6,
+              value: total == 0 ? 0 : done / total,
+              backgroundColor: palette.surfaceMuted,
+              valueColor: AlwaysStoppedAnimation<Color>(palette.accent),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PlanDetailPage extends StatelessWidget {
+  const _PlanDetailPage({required this.planId});
+
+  final String planId;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = context.palette;
+    final LearningPlan? plan = context.watch<LearningPlanRepository>().byId(
+      planId,
+    );
+
+    if (plan == null) {
+      return Scaffold(
+        backgroundColor: palette.background,
+        appBar: AppBar(backgroundColor: Colors.transparent),
+        body: const EmptyState(
+          icon: Icons.delete_outline_rounded,
+          title: '计划已删除',
+          description: '返回列表选择其他计划。',
+        ),
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: palette.background,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        title: Text(plan.title, style: context.texts.titleLarge),
+        actions: <Widget>[
+          IconButton(
+            tooltip: '删除计划',
+            onPressed: () => _deletePlan(context, plan),
+            icon: Icon(Icons.delete_outline_rounded, color: palette.danger),
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        children: <Widget>[
+          if (plan.goal.trim().isNotEmpty)
+            Text(plan.goal, style: context.texts.bodyMedium),
+          if (plan.basics.trim().isNotEmpty) ...<Widget>[
+            const SizedBox(height: 4),
+            Text('基础：${plan.basics}', style: context.texts.bodySmall),
+          ],
+          const SizedBox(height: AppSpacing.md),
+          for (int index = 0; index < plan.phases.length; index++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.md),
+              child: _phaseCard(context, plan, plan.phases[index], index),
+            ),
+          AppGhostButton(
+            label: '添加阶段',
+            icon: Icons.add_rounded,
+            onPressed: () => _addPhase(context, plan),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _phaseCard(
+    BuildContext context,
+    LearningPlan plan,
+    LearningPhase phase,
+    int index,
+  ) {
+    final AppPalette palette = context.palette;
+    final int done = phase.steps
+        .where((LearningStep step) => step.status == LearningStepStatus.done)
+        .length;
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  '阶段 ${index + 1} · ${phase.title}',
+                  style: context.texts.titleSmall,
+                ),
+              ),
+              Text(
+                '$done/${phase.steps.length}',
+                style: context.texts.labelSmall,
+              ),
+            ],
+          ),
+          if (phase.summary.trim().isNotEmpty) ...<Widget>[
+            const SizedBox(height: 4),
+            Text(phase.summary, style: context.texts.bodySmall),
+          ],
+          const SizedBox(height: AppSpacing.sm),
+          for (final LearningStep step in phase.steps)
+            _stepRow(context, plan, phase, step),
+          const SizedBox(height: 6),
+          Row(
+            children: <Widget>[
+              AppGhostButton(
+                label: '添加步骤',
+                dense: true,
+                icon: Icons.add_rounded,
+                onPressed: () => _addStep(context, plan, phase),
+              ),
+              const Spacer(),
+              AppPrimaryButton(
+                label: phase.steps.isEmpty
+                    ? '先添加步骤'
+                    : done == phase.steps.length
+                    ? '阶段已完成'
+                    : '开始本阶段',
+                dense: true,
+                onPressed: phase.steps.isEmpty || done == phase.steps.length
+                    ? null
+                    : () => _startPhase(context, plan, phase),
+              ),
+            ],
+          ),
+          if (done > 0 && done == phase.steps.length)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                '本阶段已完成，可继续下一阶段。',
+                style: context.texts.labelSmall?.copyWith(
+                  color: palette.success,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _stepRow(
+    BuildContext context,
+    LearningPlan plan,
+    LearningPhase phase,
+    LearningStep step,
+  ) {
+    final AppPalette palette = context.palette;
+    final bool done = step.status == LearningStepStatus.done;
+    return InkWell(
+      onTap: () => _editStep(context, plan, phase, step),
+      borderRadius: BorderRadius.circular(AppRadius.sm),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Icon(
+              done
+                  ? Icons.check_circle_rounded
+                  : Icons.radio_button_unchecked_rounded,
+              size: 18,
+              color: done ? palette.success : palette.textTertiary,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    step.title,
+                    style: context.texts.bodyMedium?.copyWith(
+                      decoration: done ? TextDecoration.lineThrough : null,
+                      color: done ? palette.textSecondary : null,
+                    ),
+                  ),
+                  if (step.outputPrompt.trim().isNotEmpty)
+                    Text(
+                      step.outputPrompt,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.texts.labelSmall,
+                    ),
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: '删除步骤',
+              visualDensity: VisualDensity.compact,
+              iconSize: 14,
+              onPressed: () => _deleteStep(context, plan, phase, step),
+              icon: Icon(Icons.close_rounded, color: palette.textTertiary),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _editStep(
+    BuildContext context,
+    LearningPlan plan,
+    LearningPhase phase,
+    LearningStep step,
+  ) async {
+    final LearningStep? updated = await _openStepEditor(context, step);
+    if (updated == null) return;
+    final List<LearningStep> steps = phase.steps
+        .map((LearningStep item) => item.id == step.id ? updated : item)
+        .toList(growable: false);
+    await _savePhase(context, plan, phase.copyWith(steps: steps));
+  }
+
+  Future<void> _addStep(
+    BuildContext context,
+    LearningPlan plan,
+    LearningPhase phase,
+  ) async {
+    final LearningStep? step = await _openStepEditor(
+      context,
+      LearningStep.create(title: ''),
+    );
+    if (step == null || step.title.trim().isEmpty) return;
+    await _savePhase(
+      context,
+      plan,
+      phase.copyWith(steps: <LearningStep>[...phase.steps, step]),
+    );
+  }
+
+  Future<void> _deleteStep(
+    BuildContext context,
+    LearningPlan plan,
+    LearningPhase phase,
+    LearningStep step,
+  ) async {
+    final List<LearningStep> steps = phase.steps
+        .where((LearningStep item) => item.id != step.id)
+        .toList(growable: false);
+    await _savePhase(context, plan, phase.copyWith(steps: steps));
+  }
+
+  Future<void> _addPhase(BuildContext context, LearningPlan plan) async {
+    final LearningPhase? phase = await _openPhaseEditor(context);
+    if (phase == null) return;
+    await context.read<LearningPlanRepository>().put(
+      plan.copyWith(phases: <LearningPhase>[...plan.phases, phase]),
+    );
+  }
+
+  Future<void> _savePhase(
+    BuildContext context,
+    LearningPlan plan,
+    LearningPhase phase,
+  ) async {
+    final List<LearningPhase> phases = plan.phases
+        .map((LearningPhase item) => item.id == phase.id ? phase : item)
+        .toList(growable: false);
+    await context.read<LearningPlanRepository>().put(
+      plan.copyWith(
+        phases: phases,
+        status: plan.status == LearningPlanStatus.draft
+            ? LearningPlanStatus.confirmed
+            : plan.status,
+      ),
+    );
+  }
+
+  Future<void> _deletePlan(BuildContext context, LearningPlan plan) async {
+    final bool? confirmed = await showAppSheet<bool>(
+      context,
+      builder: (BuildContext sheetContext) => AppSheetContent(
+        title: '删除这个学习计划？',
+        heightFactor: null,
+        actions: <Widget>[
+          AppGhostButton(
+            label: '取消',
+            onPressed: () => Navigator.of(sheetContext).pop(false),
+          ),
+          AppPrimaryButton(
+            label: '删除',
+            onPressed: () => Navigator.of(sheetContext).pop(true),
+          ),
+        ],
+        child: Text('计划相关的学习会话与成果不会被删除。', style: sheetContext.texts.bodyMedium),
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    await context.read<LearningPlanRepository>().softDelete(plan.id);
+    if (!context.mounted) return;
+    Navigator.of(context).pop();
+  }
+
+  Future<void> _startPhase(
+    BuildContext context,
+    LearningPlan plan,
+    LearningPhase phase,
+  ) async {
+    final LearningSessionRepository sessions = context
+        .read<LearningSessionRepository>();
+    LearningSession? session;
+    for (final LearningSession item in sessions.all) {
+      if (item.planId == plan.id &&
+          item.phaseId == phase.id &&
+          !item.isFinished) {
+        session = item;
+        break;
+      }
+    }
+    if (session == null) {
+      final LearningStep first = phase.steps.firstWhere(
+        (LearningStep step) => step.status != LearningStepStatus.done,
+        orElse: () => phase.steps.first,
+      );
+      final LearningDraft draft = LearningDraft.custom(
+        type: LearningType.custom,
+        steps: phase.steps
+            .map(
+              (LearningStep step) =>
+                  LearningStepSeed(title: step.title, content: ''),
+            )
+            .toList(growable: false),
+      );
+      session =
+          LearningSession.create(
+            actionItemId: plan.taskId ?? 'plan-${plan.id}',
+            title: '${plan.title} · ${phase.title}',
+            learningType: LearningType.custom,
+            mode: LearningMode.full,
+          ).copyWith(
+            planId: plan.id,
+            phaseId: phase.id,
+            stepId: first.id,
+            stepsDataJson: draft.encode(),
+          );
+      await sessions.put(session);
+    }
+    if (plan.status != LearningPlanStatus.inProgress) {
+      await context.read<LearningPlanRepository>().put(
+        plan.copyWith(status: LearningPlanStatus.inProgress),
+      );
+    }
+    if (!context.mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => LearningPlanExecutionPage(
+          planId: plan.id,
+          phaseId: phase.id,
+          sessionId: session!.id,
+        ),
+      ),
+    );
+  }
+}
+
+Future<LearningPlan?> _openPlanEditor(BuildContext context) async {
+  final TextEditingController title = TextEditingController();
+  final TextEditingController goal = TextEditingController();
+  final TextEditingController basics = TextEditingController();
+  final TextEditingController budget = TextEditingController();
+  final TextEditingController outline = TextEditingController(
+    text:
+        '# 阶段一 | 先建立认知\n'
+        '- 读介绍 | 理解目标 | 用自己的话解释 | 能说 3 点\n',
+  );
+
+  final LearningPlan? plan = await showAppSheet<LearningPlan>(
+    context,
+    builder: (BuildContext sheetContext) => AppSheetContent(
+      title: '新建学习计划',
+      heightFactor: 0.88,
+      maxWidth: 640,
+      actions: <Widget>[
+        AppGhostButton(
+          label: '取消',
+          onPressed: () => Navigator.of(sheetContext).pop(),
+        ),
+        AppPrimaryButton(
+          label: '保存计划',
+          onPressed: () => Navigator.of(sheetContext).pop(
+            LearningPlan.create(
+              title: title.text.trim().isEmpty ? '未命名学习计划' : title.text.trim(),
+              goal: goal.text.trim(),
+              basics: basics.text.trim(),
+              timeBudgetMinutes: int.tryParse(budget.text.trim()),
+              status: LearningPlanStatus.confirmed,
+              phases: _parsePhases(outline.text),
+              createdBy: 'user',
+            ),
+          ),
+        ),
+      ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          AppTextField(
+            controller: title,
+            dense: true,
+            hintText: '学习主题，如：GCN 基本原理与实现',
+          ),
+          const SizedBox(height: 8),
+          AppTextField(controller: goal, dense: true, hintText: '学习目标（可选）'),
+          const SizedBox(height: 8),
+          AppTextField(controller: basics, dense: true, hintText: '当前基础（可选）'),
+          const SizedBox(height: 8),
+          AppTextField(
+            controller: budget,
+            dense: true,
+            keyboardType: TextInputType.number,
+            hintText: '时间预算（分钟，可选）',
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Text('阶段与步骤（# 阶段，- 步骤；用 | 分隔字段）', style: context.texts.labelSmall),
+          const SizedBox(height: 4),
+          AppTextField(
+            controller: outline,
+            minLines: 6,
+            maxLines: 10,
+            hintText:
+                '# 阶段一 | 先建立认知\n'
+                '- 读介绍 | 理解目标 | 用自己的话解释 | 能说 3 点\n'
+                '# 阶段二\n'
+                '- 独立实现 | 动手 | 写最小代码 | 能跑通',
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            '保存后可在详情页继续调整步骤；AI 助手生成的计划也会出现在这里。',
+            style: context.texts.labelSmall,
+          ),
+        ],
+      ),
+    ),
+  );
+  title.dispose();
+  goal.dispose();
+  basics.dispose();
+  budget.dispose();
+  outline.dispose();
+  return plan;
+}
+
+List<LearningPhase> _parsePhases(String raw) {
+  final List<LearningPhase> phases = <LearningPhase>[];
+  String phaseTitle = '';
+  String phaseSummary = '';
+  List<LearningStep> steps = <LearningStep>[];
+
+  void flush() {
+    if (phaseTitle.trim().isEmpty && steps.isEmpty) return;
+    phases.add(
+      LearningPhase.create(
+        title: phaseTitle.trim().isEmpty ? '学习阶段' : phaseTitle.trim(),
+        summary: phaseSummary.trim(),
+        steps: steps,
+      ),
+    );
+    steps = <LearningStep>[];
+    phaseTitle = '';
+    phaseSummary = '';
+  }
+
+  for (final String line in raw.split('\n')) {
+    final String text = line.trim();
+    if (text.isEmpty) continue;
+    if (text.startsWith('#')) {
+      flush();
+      final List<String> parts = text
+          .replaceFirst('#', '')
+          .split('|')
+          .map((String item) => item.trim())
+          .toList();
+      phaseTitle = parts.isNotEmpty ? parts[0] : '';
+      phaseSummary = parts.length > 1 ? parts[1] : '';
+    } else if (text.startsWith('-')) {
+      final List<String> parts = text
+          .replaceFirst('-', '')
+          .split('|')
+          .map((String item) => item.trim())
+          .toList();
+      steps.add(
+        LearningStep.create(
+          title: parts.isNotEmpty ? parts[0] : '学习步骤',
+          purpose: parts.length > 1 ? parts[1] : '',
+          outputPrompt: parts.length > 2 ? parts[2] : '',
+          completionCriteria: parts.length > 3 ? parts[3] : '',
+        ),
+      );
+    }
+  }
+  flush();
+  if (phases.isEmpty) {
+    phases.add(LearningPhase.create(title: '学习阶段'));
+  }
+  return phases;
+}
+
+Future<LearningStep?> _openStepEditor(
+  BuildContext context,
+  LearningStep step,
+) async {
+  final TextEditingController title = TextEditingController(text: step.title);
+  final TextEditingController purpose = TextEditingController(
+    text: step.purpose,
+  );
+  final TextEditingController output = TextEditingController(
+    text: step.outputPrompt,
+  );
+  final TextEditingController criteria = TextEditingController(
+    text: step.completionCriteria,
+  );
+  final LearningStep? result = await showAppSheet<LearningStep>(
+    context,
+    builder: (BuildContext sheetContext) => AppSheetContent(
+      title: step.title.trim().isEmpty ? '添加步骤' : '编辑步骤',
+      heightFactor: null,
+      actions: <Widget>[
+        AppGhostButton(
+          label: '取消',
+          onPressed: () => Navigator.of(sheetContext).pop(),
+        ),
+        AppPrimaryButton(
+          label: '保存',
+          onPressed: () => Navigator.of(sheetContext).pop(
+            step.copyWith(
+              title: title.text.trim(),
+              purpose: purpose.text.trim(),
+              outputPrompt: output.text.trim(),
+              completionCriteria: criteria.text.trim(),
+            ),
+          ),
+        ),
+      ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          AppTextField(controller: title, dense: true, hintText: '步骤标题'),
+          const SizedBox(height: 8),
+          AppTextField(controller: purpose, dense: true, hintText: '本步目标'),
+          const SizedBox(height: 8),
+          AppTextField(
+            controller: output,
+            dense: true,
+            hintText: '输出要求（用户要独立回答什么）',
+          ),
+          const SizedBox(height: 8),
+          AppTextField(
+            controller: criteria,
+            dense: true,
+            hintText: '完成标准（做到什么程度算完成）',
+          ),
+        ],
+      ),
+    ),
+  );
+  title.dispose();
+  purpose.dispose();
+  output.dispose();
+  criteria.dispose();
+  return result;
+}
+
+Future<LearningPhase?> _openPhaseEditor(BuildContext context) async {
+  final TextEditingController title = TextEditingController();
+  final TextEditingController summary = TextEditingController();
+  final LearningPhase? result = await showAppSheet<LearningPhase>(
+    context,
+    builder: (BuildContext sheetContext) => AppSheetContent(
+      title: '添加阶段',
+      heightFactor: null,
+      actions: <Widget>[
+        AppGhostButton(
+          label: '取消',
+          onPressed: () => Navigator.of(sheetContext).pop(),
+        ),
+        AppPrimaryButton(
+          label: '添加',
+          onPressed: () => Navigator.of(sheetContext).pop(
+            LearningPhase.create(
+              title: title.text.trim().isEmpty ? '新阶段' : title.text.trim(),
+              summary: summary.text.trim(),
+            ),
+          ),
+        ),
+      ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          AppTextField(controller: title, dense: true, hintText: '阶段标题'),
+          const SizedBox(height: 8),
+          AppTextField(controller: summary, dense: true, hintText: '阶段说明'),
+        ],
+      ),
+    ),
+  );
+  title.dispose();
+  summary.dispose();
+  return result;
+}

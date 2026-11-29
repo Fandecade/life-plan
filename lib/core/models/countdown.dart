@@ -83,8 +83,9 @@ class Countdown extends SyncEntity {
       updatedAt: updatedAt ?? DateTime.now(),
       title: title ?? this.title,
       targetAt: clearTargetAt ? null : (targetAt ?? this.targetAt),
-      sourceTaskId:
-          clearSourceTask ? null : (sourceTaskId ?? this.sourceTaskId),
+      sourceTaskId: clearSourceTask
+          ? null
+          : (sourceTaskId ?? this.sourceTaskId),
       autoHideExpired: autoHideExpired ?? this.autoHideExpired,
       dateOnly: dateOnly ?? this.dateOnly,
       colorHex: clearColor ? null : (colorHex ?? this.colorHex),
@@ -96,15 +97,15 @@ class Countdown extends SyncEntity {
 
   @override
   Map<String, dynamic> toJson() => <String, dynamic>{
-        ...baseToJson(),
-        'title': title,
-        'targetAt': targetAt?.toIso8601String(),
-        'sourceTaskId': sourceTaskId,
-        'autoHideExpired': autoHideExpired,
-        'dateOnly': dateOnly,
-        'colorHex': colorHex,
-        'sortOrder': sortOrder,
-      };
+    ...baseToJson(),
+    'title': title,
+    'targetAt': targetAt?.toIso8601String(),
+    'sourceTaskId': sourceTaskId,
+    'autoHideExpired': autoHideExpired,
+    'dateOnly': dateOnly,
+    'colorHex': colorHex,
+    'sortOrder': sortOrder,
+  };
 
   factory Countdown.fromJson(Map<String, dynamic> json) {
     return Countdown(

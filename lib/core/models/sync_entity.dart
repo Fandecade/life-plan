@@ -58,10 +58,10 @@ abstract class SyncEntity {
   Map<String, dynamic> toJson();
 
   Map<String, dynamic> baseToJson() => <String, dynamic>{
-        'id': id,
-        'createdAt': createdAt.toIso8601String(),
-        'updatedAt': updatedAt.toIso8601String(),
-        'deletedAt': deletedAt?.toIso8601String(),
-        'syncStatus': syncStatus.name,
-      };
+    'id': id,
+    'createdAt': createdAt.toIso8601String(),
+    'updatedAt': updatedAt.toIso8601String(),
+    'deletedAt': deletedAt?.toIso8601String(),
+    'syncStatus': syncStatus.name,
+  };
 }

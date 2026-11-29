@@ -22,6 +22,7 @@ class AiDraftApplier {
     required this.habits,
     required this.reviewLogs,
     required this.learningSessions,
+    required this.learningPlans,
     Box<dynamic>? undoBox,
   }) : _undoBox = undoBox {
     _restoreUndo();
@@ -36,6 +37,7 @@ class AiDraftApplier {
   final FoggHabitRepository habits;
   final ReviewLogRepository reviewLogs;
   final LearningSessionRepository learningSessions;
+  final LearningPlanRepository learningPlans;
   final Box<dynamic>? _undoBox;
 
   final List<_UndoOp> _undo = <_UndoOp>[];
@@ -457,6 +459,69 @@ class AiDraftApplier {
             }
             _undo.add(_UndoOp(_UndoKind.learning, session.id));
             created++;
+          case 'create_learning_plan':
+            final String title = _text(draft.args['title']);
+            if (title.isEmpty) throw const _DraftError('学习计划标题为空');
+            final List<LearningPhase> phases = _decodePhases(
+              draft.args['phases'],
+            );
+            if (phases.isEmpty) throw const _DraftError('计划没有阶段');
+            final String taskTitle = _text(draft.args['taskTitle']);
+            final ActionItem? task = taskTitle.isEmpty
+                ? null
+                : _findTaskEntity(taskTitle);
+            if (taskTitle.isNotEmpty && task == null) {
+              throw const _DraftError('找不到要配对的任务');
+            }
+            final LearningPlan plan = LearningPlan.create(
+              title: title,
+              taskId: task?.id,
+              goal: _text(draft.args['goal']),
+              basics: _text(draft.args['basics']),
+              timeBudgetMinutes: _minutes(draft.args['timeBudgetMinutes']),
+              status: LearningPlanStatus.confirmed,
+              phases: phases,
+              createdBy: 'ai',
+            );
+            await learningPlans.put(plan);
+            _undo.add(_UndoOp(_UndoKind.plan, plan.id));
+            created++;
+          case 'regenerate_followup_steps':
+            final String planTitle = _text(draft.args['planTitle']);
+            final LearningPlan? plan = _findPlanEntity(planTitle);
+            if (plan == null) throw const _DraftError('找不到该学习计划');
+            final List<LearningPhase> incoming = _decodePhases(
+              draft.args['phases'],
+            );
+            if (incoming.isEmpty) throw const _DraftError('没有新的阶段');
+            final String fromPhaseId = _text(draft.args['fromPhaseId']);
+            final List<LearningPhase> existing = plan.phases;
+            int keep = 0;
+            if (fromPhaseId.isNotEmpty) {
+              final int index = existing.indexWhere(
+                (LearningPhase item) => item.id == fromPhaseId,
+              );
+              if (index < 0) throw const _DraftError('找不到 fromPhaseId');
+              keep = index + 1;
+            }
+            final List<LearningPhase> next = <LearningPhase>[
+              ...existing.take(keep),
+              ...incoming,
+            ];
+            final String original = jsonEncode(<String, dynamic>{
+              'phasesJson': plan.phasesJson,
+              'version': plan.version,
+              'status': plan.status.name,
+            });
+            await learningPlans.put(
+              plan.copyWith(
+                phases: next,
+                version: plan.version + 1,
+                status: LearningPlanStatus.inProgress,
+              ),
+            );
+            _undo.add(_UndoOp(_UndoKind.planUpdate, plan.id, extra: original));
+            created++;
           default:
             errors.add('未知草稿类型：${draft.tool}');
         }
@@ -506,6 +571,21 @@ class AiDraftApplier {
           }
         case _UndoKind.learning:
           await learningSessions.softDelete(op.id);
+        case _UndoKind.plan:
+          await learningPlans.softDelete(op.id);
+        case _UndoKind.planUpdate:
+          final LearningPlan? plan = learningPlans.byId(op.id);
+          if (plan != null && op.extra != null) {
+            final Map<String, dynamic> data = (jsonDecode(op.extra!) as Map)
+                .cast<String, dynamic>();
+            await learningPlans.put(
+              plan.copyWith(
+                phasesJson: '${data['phasesJson'] ?? '[]'}',
+                version: (data['version'] as num?)?.toInt(),
+                status: LearningPlanStatus.fromName(data['status']),
+              ),
+            );
+          }
         case _UndoKind.visionUpdate:
           if (op.extra != null) {
             await visions.save(
@@ -611,6 +691,21 @@ class AiDraftApplier {
     return null;
   }
 
+  LearningPlan? _findPlanEntity(String title) {
+    for (final LearningPlan plan in learningPlans.all) {
+      if (_key(plan.title) == _key(title)) return plan;
+    }
+    return null;
+  }
+
+  List<LearningPhase> _decodePhases(Object? raw) {
+    if (raw is! List) return const <LearningPhase>[];
+    return raw
+        .whereType<Map>()
+        .map((Map item) => LearningPhase.fromJson(item.cast<String, dynamic>()))
+        .toList(growable: false);
+  }
+
   Vision? _findVisionEntity(String title) {
     for (final Vision vision in visions.all) {
       if (_key(vision.title) == _key(title)) return vision;
@@ -700,6 +795,8 @@ class AiDraftApplier {
   }
 
   int _order(String tool) => switch (tool) {
+    'create_learning_plan' => 0,
+    'regenerate_followup_steps' => 0,
     'create_vision' => 0,
     'update_vision' => 10,
     'create_capability' => 1,
@@ -747,6 +844,8 @@ enum _UndoKind {
   projectStage,
   scheduleRestore,
   learning,
+  plan,
+  planUpdate,
 }
 
 class _UndoOp {

@@ -65,6 +65,7 @@ void main() {
       routines: bootstrap.weeklyRoutines,
       schedules: bootstrap.schedules,
       learningSessions: bootstrap.learningSessions,
+      learningPlans: bootstrap.learningPlans,
       habits: bootstrap.foggHabits,
       reviewLogs: bootstrap.reviewLogs,
     );
@@ -217,6 +218,7 @@ void main() {
       routines: bootstrap.weeklyRoutines,
       schedules: bootstrap.schedules,
       learningSessions: bootstrap.learningSessions,
+      learningPlans: bootstrap.learningPlans,
       habits: bootstrap.foggHabits,
       reviewLogs: bootstrap.reviewLogs,
     );
@@ -362,6 +364,7 @@ void main() {
       routines: bootstrap.weeklyRoutines,
       schedules: bootstrap.schedules,
       learningSessions: bootstrap.learningSessions,
+      learningPlans: bootstrap.learningPlans,
       habits: bootstrap.foggHabits,
       reviewLogs: bootstrap.reviewLogs,
     );
@@ -398,5 +401,105 @@ void main() {
 
     await applier.undoLast();
     expect(bootstrap.learningSessions.byId(session.id), isNull);
+  });
+
+  test('AI 可生成阶段化计划并重生成后续阶段', () async {
+    AiDraftApplier build() => AiDraftApplier(
+      visions: bootstrap.visions,
+      capabilities: bootstrap.capabilities,
+      actions: bootstrap.actions,
+      projects: bootstrap.projects,
+      routines: bootstrap.weeklyRoutines,
+      schedules: bootstrap.schedules,
+      learningSessions: bootstrap.learningSessions,
+      learningPlans: bootstrap.learningPlans,
+      habits: bootstrap.foggHabits,
+      reviewLogs: bootstrap.reviewLogs,
+    );
+
+    final AiDraftApplier base = build();
+    final AiApplyResult created = await base.apply(<AiDraft>[
+      const AiDraft(
+        id: 'p1',
+        tool: 'create_learning_plan',
+        args: <String, dynamic>{
+          'title': '计划测试',
+          'goal': '理解 GCN',
+          'basics': '零基础',
+          'timeBudgetMinutes': 120,
+          'phases': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'title': '阶段一',
+              'summary': '基础',
+              'estimatedMinutes': 60,
+              'steps': <Map<String, dynamic>>[
+                <String, dynamic>{
+                  'title': '读概念',
+                  'purpose': '理解图',
+                  'actions': <String>['读介绍', '画图'],
+                  'outputPrompt': '解释应用场景',
+                  'completionCriteria': '能说 3 句',
+                  'methodTags': <String>['feynman'],
+                  'knowledgeTags': <String>['GCN'],
+                },
+              ],
+            },
+            <String, dynamic>{
+              'title': '阶段二',
+              'steps': <Map<String, dynamic>>[
+                <String, dynamic>{'title': '实现'},
+              ],
+            },
+          ],
+        },
+        summary: '生成计划',
+      ),
+    ]);
+    expect(created.created, 1);
+    expect(created.errors, isEmpty);
+
+    final LearningPlan plan = bootstrap.learningPlans.all.firstWhere(
+      (LearningPlan item) => item.title == '计划测试',
+    );
+    expect(plan.status, LearningPlanStatus.confirmed);
+    expect(plan.phases.length, 2);
+    expect(plan.phases.first.steps.single.outputPrompt, '解释应用场景');
+
+    final String firstPhaseId = plan.phases.first.id;
+    final AiDraftApplier regen = build();
+    final AiApplyResult regenerated = await regen.apply(<AiDraft>[
+      AiDraft(
+        id: 'p2',
+        tool: 'regenerate_followup_steps',
+        args: <String, dynamic>{
+          'planTitle': '计划测试',
+          'fromPhaseId': firstPhaseId,
+          'phases': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'title': '新阶段三',
+              'steps': <Map<String, dynamic>>[
+                <String, dynamic>{'title': '新步骤'},
+              ],
+            },
+          ],
+        },
+        summary: '重生成后续阶段',
+      ),
+    ]);
+    expect(regenerated.created, 1);
+    expect(regenerated.errors, isEmpty);
+    final LearningPlan updated = bootstrap.learningPlans.byId(plan.id)!;
+    expect(updated.version, 2);
+    expect(updated.phases.length, 2);
+    expect(updated.phases.last.title, '新阶段三');
+
+    await regen.undoLast();
+    final LearningPlan restored = bootstrap.learningPlans.byId(plan.id)!;
+    expect(restored.version, 1);
+    expect(restored.phases.length, 2);
+    expect(restored.phases.last.title, '阶段二');
+
+    await base.undoLast();
+    expect(bootstrap.learningPlans.byId(plan.id), isNull);
   });
 }

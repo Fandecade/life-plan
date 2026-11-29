@@ -14,9 +14,9 @@ enum RoutineKind {
   final String label;
 
   static RoutineKind fromName(Object? value) => RoutineKind.values.firstWhere(
-        (kind) => kind.name == value,
-        orElse: () => RoutineKind.fixedRoutine,
-      );
+    (kind) => kind.name == value,
+    orElse: () => RoutineKind.fixedRoutine,
+  );
 }
 
 /// 周固定排程模板项：绑定「星期几 + 起始分钟 + 时长」，不绑定具体日期。
@@ -58,8 +58,7 @@ class WeeklyRoutine extends SyncEntity {
 
   int get startMinute => startMinutes % 60;
 
-  int get endMinutes =>
-      (startMinutes + durationMinutes).clamp(0, 24 * 60 - 1);
+  int get endMinutes => (startMinutes + durationMinutes).clamp(0, 24 * 60 - 1);
 
   factory WeeklyRoutine.create({
     required String title,
@@ -107,9 +106,14 @@ class WeeklyRoutine extends SyncEntity {
       title: title ?? this.title,
       weekday: (weekday ?? this.weekday).clamp(1, 7),
       startMinutes: (startMinutes ?? this.startMinutes).clamp(0, 24 * 60 - 1),
-      durationMinutes: (durationMinutes ?? this.durationMinutes).clamp(15, 12 * 60),
+      durationMinutes: (durationMinutes ?? this.durationMinutes).clamp(
+        15,
+        12 * 60,
+      ),
       kind: kind ?? this.kind,
-      actionItemId: clearActionItem ? null : (actionItemId ?? this.actionItemId),
+      actionItemId: clearActionItem
+          ? null
+          : (actionItemId ?? this.actionItemId),
       isActive: isActive ?? this.isActive,
       colorIndex: colorIndex ?? this.colorIndex,
       deletedAt: clearDeletedAt ? null : (deletedAt ?? this.deletedAt),
@@ -119,16 +123,16 @@ class WeeklyRoutine extends SyncEntity {
 
   @override
   Map<String, dynamic> toJson() => <String, dynamic>{
-        ...baseToJson(),
-        'kind': kind.name,
-        'title': title,
-        'weekday': weekday,
-        'startMinutes': startMinutes,
-        'durationMinutes': durationMinutes,
-        'actionItemId': actionItemId,
-        'isActive': isActive,
-        'colorIndex': colorIndex,
-      };
+    ...baseToJson(),
+    'kind': kind.name,
+    'title': title,
+    'weekday': weekday,
+    'startMinutes': startMinutes,
+    'durationMinutes': durationMinutes,
+    'actionItemId': actionItemId,
+    'isActive': isActive,
+    'colorIndex': colorIndex,
+  };
 
   factory WeeklyRoutine.fromJson(Map<String, dynamic> json) {
     return WeeklyRoutine(
@@ -203,11 +207,11 @@ class RoutineException extends SyncEntity {
 
   @override
   Map<String, dynamic> toJson() => <String, dynamic>{
-        ...baseToJson(),
-        'routineId': routineId,
-        'dateKey': dateKey,
-        'isSkipped': isSkipped,
-      };
+    ...baseToJson(),
+    'routineId': routineId,
+    'dateKey': dateKey,
+    'isSkipped': isSkipped,
+  };
 
   factory RoutineException.fromJson(Map<String, dynamic> json) {
     return RoutineException(

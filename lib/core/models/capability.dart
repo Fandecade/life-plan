@@ -41,12 +41,12 @@ class CapabilityMilestone {
   }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'id': id,
-        'title': title,
-        'evidence': evidence,
-        'achieved': achieved,
-        'achievedAt': achievedAt?.toIso8601String(),
-      };
+    'id': id,
+    'title': title,
+    'evidence': evidence,
+    'achieved': achieved,
+    'achievedAt': achievedAt?.toIso8601String(),
+  };
 
   factory CapabilityMilestone.fromJson(Map<String, dynamic> json) {
     final String? achievedAt = json['achievedAt'] as String?;
@@ -147,16 +147,16 @@ class Capability extends SyncEntity {
 
   @override
   Map<String, dynamic> toJson() => <String, dynamic>{
-        ...baseToJson(),
-        'visionId': visionId,
-        'title': title,
-        'description': description,
-        'targetLevel': targetLevel,
-        'posX': posX,
-        'posY': posY,
-        'isCollapsed': isCollapsed,
-        'milestonesJson': milestonesJson,
-      };
+    ...baseToJson(),
+    'visionId': visionId,
+    'title': title,
+    'description': description,
+    'targetLevel': targetLevel,
+    'posX': posX,
+    'posY': posY,
+    'isCollapsed': isCollapsed,
+    'milestonesJson': milestonesJson,
+  };
 
   factory Capability.fromJson(Map<String, dynamic> json) {
     return Capability(
@@ -184,8 +184,10 @@ List<CapabilityMilestone> decodeMilestones(String raw) {
     if (json is List) {
       return json
           .whereType<Map>()
-          .map((Map item) =>
-              CapabilityMilestone.fromJson(item.cast<String, dynamic>()))
+          .map(
+            (Map item) =>
+                CapabilityMilestone.fromJson(item.cast<String, dynamic>()),
+          )
           .where((CapabilityMilestone item) => item.title.trim().isNotEmpty)
           .toList(growable: false);
     }
@@ -195,5 +197,6 @@ List<CapabilityMilestone> decodeMilestones(String raw) {
   return const <CapabilityMilestone>[];
 }
 
-String encodeMilestones(List<CapabilityMilestone> milestones) =>
-    jsonEncode(milestones.map((CapabilityMilestone item) => item.toJson()).toList());
+String encodeMilestones(List<CapabilityMilestone> milestones) => jsonEncode(
+  milestones.map((CapabilityMilestone item) => item.toJson()).toList(),
+);

@@ -436,6 +436,19 @@ class LearningSessionRepository extends JsonEntityRepository<LearningSession> {
   }
 }
 
+class LearningPlanRepository extends JsonEntityRepository<LearningPlan> {
+  LearningPlanRepository(Box<String> box) : super(box, LearningPlan.fromJson);
+
+  /// 当前任务或独立学习的活跃计划。
+  LearningPlan? activeFor(String? taskId) {
+    for (final LearningPlan plan in all) {
+      if (plan.status == LearningPlanStatus.completed) continue;
+      if (plan.taskId == taskId || plan.taskId == null) return plan;
+    }
+    return null;
+  }
+}
+
 class LearningReviewRepository extends JsonEntityRepository<LearningReview> {
   LearningReviewRepository(Box<String> box)
     : super(box, LearningReview.fromJson);

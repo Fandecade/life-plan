@@ -160,21 +160,21 @@ class ReviewLog extends SyncEntity {
 
   @override
   Map<String, dynamic> toJson() => <String, dynamic>{
-        ...baseToJson(),
-        'periodType': periodType.name,
-        'periodKey': periodKey,
-        'winsText': winsText,
-        'blockersText': blockersText,
-        'adjustmentsText': adjustmentsText,
-        'focusText': focusText,
-        'ifThenText': ifThenText,
-        'adjustmentPlan': adjustmentPlan,
-        'expectedOutcome': expectedOutcome,
-        'actualOutcome': actualOutcome,
-        'isCompleted': isCompleted,
-        'handledItemsJson': handledItemsJson,
-        'snapshotStatsJson': snapshotStatsJson,
-      };
+    ...baseToJson(),
+    'periodType': periodType.name,
+    'periodKey': periodKey,
+    'winsText': winsText,
+    'blockersText': blockersText,
+    'adjustmentsText': adjustmentsText,
+    'focusText': focusText,
+    'ifThenText': ifThenText,
+    'adjustmentPlan': adjustmentPlan,
+    'expectedOutcome': expectedOutcome,
+    'actualOutcome': actualOutcome,
+    'isCompleted': isCompleted,
+    'handledItemsJson': handledItemsJson,
+    'snapshotStatsJson': snapshotStatsJson,
+  };
 
   factory ReviewLog.fromJson(Map<String, dynamic> json) {
     return ReviewLog(
