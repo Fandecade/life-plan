@@ -6,6 +6,8 @@ import '../../app/theme/app_theme.dart';
 import '../../core/database/repositories.dart';
 import '../../core/models/models.dart';
 import '../../core/state/ui_controller.dart';
+import '../../core/services/schedule_picker.dart';
+import '../../core/services/schedule_service.dart';
 import '../../core/utils/date_utils.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_sheet.dart';
@@ -19,9 +21,9 @@ import 'learning_plan_page.dart';
 import 'learning_record.dart';
 import 'learning_review_flow.dart';
 
-enum LearningFilter { today, reviews, drafts, archive }
+enum LearningFilter { plans, reviews, archive }
 
-/// 学习监督台：今日待学 / 间隔复习 / 进行中草稿 / 输出成果库。
+/// 学习监督台：学习计划（今日待学 + 进行中）/ 间隔复习 / 输出成果库。
 class OutputLearningPage extends StatefulWidget {
   const OutputLearningPage({super.key});
 
@@ -30,7 +32,7 @@ class OutputLearningPage extends StatefulWidget {
 }
 
 class _OutputLearningPageState extends State<OutputLearningPage> {
-  LearningFilter _filter = LearningFilter.today;
+  LearningFilter _filter = LearningFilter.plans;
 
   String? _activeReviewId;
 
@@ -99,9 +101,8 @@ class _OutputLearningPageState extends State<OutputLearningPage> {
     final List<LearningSession> archiveSessions = sessions.finished;
 
     final Map<LearningFilter, int> counts = <LearningFilter, int>{
-      LearningFilter.today: todayTasks.length,
+      LearningFilter.plans: todayTasks.length + draftSessions.length,
       LearningFilter.reviews: dueReviews.length,
-      LearningFilter.drafts: draftSessions.length,
       LearningFilter.archive: archiveSessions.length,
     };
 
@@ -118,20 +119,16 @@ class _OutputLearningPageState extends State<OutputLearningPage> {
               AppSpacing.xxl,
             ),
             children: switch (_filter) {
-              LearningFilter.today => _todayWidgets(
+              LearningFilter.plans => _planWidgets(
                 context,
                 todayTasks,
-                sessions,
+                draftSessions,
+                actions,
               ),
               LearningFilter.reviews => _reviewWidgets(
                 context,
                 dueReviews,
                 sessions,
-                actions,
-              ),
-              LearningFilter.drafts => _draftWidgets(
-                context,
-                draftSessions,
                 actions,
               ),
               LearningFilter.archive => _archiveWidgets(
@@ -147,7 +144,6 @@ class _OutputLearningPageState extends State<OutputLearningPage> {
   }
 
   Widget _header(BuildContext context, Map<LearningFilter, int> counts) {
-    final AppPalette palette = context.palette;
     return Padding(
       padding: const EdgeInsets.fromLTRB(0, AppSpacing.md, 0, AppSpacing.sm),
       child: Column(
@@ -159,21 +155,11 @@ class _OutputLearningPageState extends State<OutputLearningPage> {
               children: <Widget>[
                 Expanded(
                   child: Text(
-                    '选一种方法，把输入变成可复用的输出；笔记与产物留在外部工具。',
+                    '今日待学与进行中都在这里；复习与成果按周期回看。',
                     style: context.texts.bodySmall,
                   ),
                 ),
                 const SizedBox(width: AppSpacing.sm),
-                AppGhostButton(
-                  label: '学习计划',
-                  dense: true,
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const LearningPlanPage(),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.xs),
                 AppPrimaryButton(
                   label: '新建学习',
                   icon: Icons.add_rounded,
@@ -183,22 +169,27 @@ class _OutputLearningPageState extends State<OutputLearningPage> {
             ),
           ),
           const SizedBox(height: AppSpacing.sm + 2),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
+          Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
-            child: Row(
-              children: <Widget>[
-                for (final LearningFilter filter in LearningFilter.values) ...[
-                  AppChip(
-                    label: '${_filterLabel(filter)} · ${counts[filter] ?? 0}',
-                    dense: true,
-                    filled: _filter == filter,
-                    color: palette.accent,
-                    onTap: () => setState(() => _filter = filter),
-                  ),
-                  const SizedBox(width: 6),
-                ],
+            child: SegmentBar<LearningFilter>(
+              expand: true,
+              options: <SegmentOption<LearningFilter>>[
+                SegmentOption<LearningFilter>(
+                  value: LearningFilter.plans,
+                  label: '学习计划 · ${counts[LearningFilter.plans] ?? 0}',
+                ),
+                SegmentOption<LearningFilter>(
+                  value: LearningFilter.reviews,
+                  label: '间隔复习 · ${counts[LearningFilter.reviews] ?? 0}',
+                ),
+                SegmentOption<LearningFilter>(
+                  value: LearningFilter.archive,
+                  label: '输出成果库 · ${counts[LearningFilter.archive] ?? 0}',
+                ),
               ],
+              value: _filter,
+              onChanged: (LearningFilter value) =>
+                  setState(() => _filter = value),
             ),
           ),
         ],
@@ -206,41 +197,106 @@ class _OutputLearningPageState extends State<OutputLearningPage> {
     );
   }
 
-  List<Widget> _todayWidgets(
+  List<Widget> _planWidgets(
     BuildContext context,
     List<ActionItem> todayTasks,
-    LearningSessionRepository sessions,
+    List<LearningSession> draftSessions,
+    List<ActionItem> actions,
   ) {
-    if (todayTasks.isEmpty) {
+    final List<Widget> widgets = <Widget>[];
+    if (draftSessions.isNotEmpty) {
+      widgets.add(SectionHeader(title: '进行中 · ${draftSessions.length}'));
+      widgets.add(const SizedBox(height: AppSpacing.sm));
+      for (final LearningSession session in draftSessions) {
+        final ActionItem task = _taskForSession(actions, session);
+        final LearningRecord record = _recordOf(context, session, task);
+        final LearningPlan? plan = context
+            .read<LearningPlanRepository>()
+            .byId(session.planId);
+        widgets.add(
+          GestureDetector(
+            onSecondaryTapUp: (TapUpDetails details) =>
+                _openDraftMenu(details.globalPosition, session, task),
+            child: _taskCard(
+              context,
+              title: task.title,
+              scenario: record.scenario,
+              meta:
+                  '${record.progressLabel()} · 更新于 ${AppDate.friendlyDay(session.updatedAt)} ${AppDate.timeLabel(session.updatedAt)}',
+              actionLabel: '继续',
+              onTap: () => _openPlanFor(session),
+              extras: <Widget>[
+                AppChip(
+                  label: '重学',
+                  dense: true,
+                  icon: Icons.restart_alt_rounded,
+                  onTap: () => _restartPlan(session),
+                ),
+                AppChip(
+                  label: '排期',
+                  dense: true,
+                  icon: Icons.event_outlined,
+                  onTap: () => _rescheduleSession(session, plan),
+                ),
+              ],
+            ),
+          ),
+        );
+        widgets.add(const SizedBox(height: AppSpacing.sm));
+      }
+      widgets.add(const SizedBox(height: AppSpacing.md));
+    }
+
+    if (todayTasks.isNotEmpty) {
+      widgets.add(SectionHeader(title: '今日待学 · ${todayTasks.length}'));
+      widgets.add(const SizedBox(height: AppSpacing.sm));
+      for (final ActionItem task in todayTasks) {
+        widgets.add(
+          _taskCard(
+            context,
+            title: task.title,
+            scenario: null,
+            meta: task.scheduledDate == null
+                ? '未开始 · 可直接开始或先排期'
+                : '未开始 · 计划于 ${AppDate.monthDayLabel(task.scheduledDate!)}',
+            actionLabel: '开始',
+            onTap: () => _startOrContinue(task),
+            extras: <Widget>[
+              AppChip(
+                label: '排期',
+                dense: true,
+                icon: Icons.event_outlined,
+                onTap: () => _rescheduleTask(task),
+              ),
+            ],
+          ),
+        );
+        widgets.add(const SizedBox(height: AppSpacing.sm));
+      }
+    }
+
+    if (widgets.isEmpty) {
       return <Widget>[
         const EmptyState(
           icon: Icons.auto_stories_outlined,
-          title: '今天没有待开始的学习任务',
-          description: '把任务的执行模式设为「输出式学习」，就会出现在这里。',
+          title: '还没有学习',
+          description: '新建学习，或把任务的执行模式设为「输出式学习」。',
         ),
       ];
     }
-    return <Widget>[
-      AppFeatureCard(
-        meta: '学习',
-        title: '今日待学 ${todayTasks.length} 项',
-        subtitle: '从最小的一步开始，完成后自动安排复习节点',
-        actionLabel: '开始第一项',
-        onAction: () => _startOrContinue(todayTasks.first),
-      ),
-      const SizedBox(height: AppSpacing.lg),
-      SectionHeader(title: '今日待学 · ${todayTasks.length}'),
-      const SizedBox(height: AppSpacing.sm),
-      for (final ActionItem task in todayTasks)
-        _taskCard(
-          context,
-          title: task.title,
-          scenario: null,
-          meta: '未开始 · 点击选择学习方法',
-          actionLabel: '开始',
-          onTap: () => _startOrContinue(task),
+
+    widgets.add(const SizedBox(height: AppSpacing.md));
+    widgets.add(
+      Align(
+        alignment: Alignment.centerLeft,
+        child: AppGhostButton(
+          label: '管理全部计划',
+          dense: true,
+          onPressed: _openPlans,
         ),
-    ];
+      ),
+    );
+    return widgets;
   }
 
   List<Widget> _reviewWidgets(
@@ -284,45 +340,6 @@ class _OutputLearningPageState extends State<OutputLearningPage> {
     return widgets;
   }
 
-  List<Widget> _draftWidgets(
-    BuildContext context,
-    List<LearningSession> draftSessions,
-    List<ActionItem> actions,
-  ) {
-    if (draftSessions.isEmpty) {
-      return <Widget>[
-        const EmptyState(
-          icon: Icons.edit_note_outlined,
-          title: '没有进行中的草稿',
-          description: '学习中断也不会失败，草稿会在这里等待断点续写。',
-        ),
-      ];
-    }
-    final List<Widget> widgets = <Widget>[
-      SectionHeader(title: '进行中 · ${draftSessions.length}'),
-      const SizedBox(height: AppSpacing.sm),
-    ];
-    for (final LearningSession session in draftSessions) {
-      final ActionItem task = _taskForSession(actions, session);
-      final LearningRecord record = _recordOf(context, session, task);
-      widgets.add(
-        GestureDetector(
-          onSecondaryTapUp: (TapUpDetails details) =>
-              _openDraftMenu(details.globalPosition, session, task),
-          child: _taskCard(
-            context,
-            title: task.title,
-            scenario: record.scenario,
-            meta:
-                '${record.progressLabel()} · 更新于 ${AppDate.friendlyDay(session.updatedAt)} ${AppDate.timeLabel(session.updatedAt)}',
-            actionLabel: '继续',
-            onTap: _openPlans,
-          ),
-        ),
-      );
-    }
-    return widgets;
-  }
 
   List<Widget> _archiveWidgets(
     BuildContext context,
@@ -367,6 +384,7 @@ class _OutputLearningPageState extends State<OutputLearningPage> {
     required String meta,
     required String actionLabel,
     required VoidCallback onTap,
+    List<Widget> extras = const <Widget>[],
   }) {
     final Color tone = scenario == null
         ? context.palette.textTertiary
@@ -414,6 +432,7 @@ class _OutputLearningPageState extends State<OutputLearningPage> {
                         filled: true,
                         color: tone,
                       ),
+                    ...extras,
                     MetaText(meta, maxLines: 2),
                   ],
                 ),
@@ -440,7 +459,7 @@ class _OutputLearningPageState extends State<OutputLearningPage> {
       if (item.taskId == task.id &&
           item.status != LearningPlanStatus.completed &&
           item.status != LearningPlanStatus.paused) {
-        _openPlans();
+        openLearningPlanDetail(context, item.id);
         return;
       }
     }
@@ -450,6 +469,7 @@ class _OutputLearningPageState extends State<OutputLearningPage> {
     );
     if (created == null || !mounted) return;
     await plans.put(created.copyWith(taskId: task.id));
+    await _bindTask(task.id);
     if (!mounted) return;
     _openPlans();
   }
@@ -458,6 +478,123 @@ class _OutputLearningPageState extends State<OutputLearningPage> {
     Navigator.of(
       context,
     ).push(MaterialPageRoute<void>(builder: (_) => const LearningPlanPage()));
+  }
+
+  void _openPlanFor(LearningSession session) {
+    final LearningPlan? plan = context
+        .read<LearningPlanRepository>()
+        .byId(session.planId);
+    if (plan == null) {
+      _openPlans();
+      return;
+    }
+    openLearningPlanDetail(context, plan.id);
+  }
+
+  Future<void> _rescheduleTask(ActionItem task) async {
+    final SchedulePickResult? result = await pickScheduleResult(
+      context,
+      initialDate: task.scheduledDate ?? DateTime.now(),
+      allowClearDate: task.scheduledDate != null,
+    );
+    if (result == null || !mounted) return;
+    final ScheduleService service = context.read<ScheduleService>();
+    if (result.clearDate) {
+      await service.assignDate(task, null);
+      if (!mounted) return;
+      _toast('已清除计划日期');
+      return;
+    }
+    if (result.dateOnly) {
+      await service.assignDate(task, result.start);
+      if (!mounted) return;
+      _toast('已安排到 ${AppDate.monthDayLabel(result.start)} 的今日待学');
+      return;
+    }
+    await service.scheduleAction(task, result.start);
+    if (!mounted) return;
+    _toast(
+      '已排入 ${AppDate.friendlyDay(result.start)} ${AppDate.timeLabel(result.start)}',
+    );
+  }
+
+  Future<void> _rescheduleSession(
+    LearningSession session,
+    LearningPlan? plan,
+  ) async {
+    final ActionItem? task = context
+        .read<ActionItemRepository>()
+        .byId(session.actionItemId);
+    if (task != null) {
+      await _rescheduleTask(task);
+      return;
+    }
+    if (plan == null) return;
+    final SchedulePickResult? result = await pickScheduleResult(
+      context,
+      initialDate: plan.scheduledDate ?? DateTime.now(),
+      allowClearDate: plan.scheduledDate != null,
+    );
+    if (result == null || !mounted) return;
+    final LearningPlanRepository plans = context
+        .read<LearningPlanRepository>();
+    if (result.clearDate) {
+      await plans.put(plan.copyWith(clearScheduledDate: true));
+      if (!mounted) return;
+      _toast('已清除学习排期');
+      return;
+    }
+    await plans.put(plan.copyWith(scheduledDate: result.start));
+    if (!mounted) return;
+    _toast('已安排到 ${AppDate.monthDayLabel(result.start)}');
+  }
+
+  Future<void> _restartPlan(LearningSession session) async {
+    final LearningPlan? plan = context
+        .read<LearningPlanRepository>()
+        .byId(session.planId);
+    if (plan == null) return;
+    final bool? ok = await showAppSheet<bool>(
+      context,
+      builder: (BuildContext sheetContext) => AppSheetContent(
+        title: '重新学习？',
+        actions: <Widget>[
+          AppGhostButton(
+            label: '取消',
+            onPressed: () => Navigator.of(sheetContext).pop(false),
+          ),
+          AppPrimaryButton(
+            label: '重学',
+            onPressed: () => Navigator.of(sheetContext).pop(true),
+          ),
+        ],
+        child: Text(
+          '会清空「${plan.title}」的步骤进度与已写输出，从头开始。',
+          style: sheetContext.texts.bodyMedium,
+        ),
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final List<LearningPhase> phases = <LearningPhase>[
+      for (final LearningPhase phase in plan.phases)
+        phase.copyWith(
+          steps: <LearningStep>[
+            for (final LearningStep step in phase.steps)
+              step.copyWith(status: LearningStepStatus.notStarted),
+          ],
+        ),
+    ];
+    await context.read<LearningPlanRepository>().put(
+      plan.copyWith(phases: phases, status: LearningPlanStatus.confirmed),
+    );
+    final LearningSessionRepository sessions = context
+        .read<LearningSessionRepository>();
+    for (final LearningSession item in sessions.all) {
+      if (item.planId != plan.id) continue;
+      await sessions.softDelete(item.id);
+    }
+    if (!mounted) return;
+    _toast('已重置，可重新开始学习');
   }
 
   ActionItem _taskForSession(
@@ -490,8 +627,22 @@ class _OutputLearningPageState extends State<OutputLearningPage> {
     final LearningPlan? plan = await openLearningPlanEditor(context);
     if (plan == null || !mounted) return;
     await context.read<LearningPlanRepository>().put(plan);
+    await _bindTask(plan.taskId);
     if (!mounted) return;
     _openPlans();
+  }
+
+  /// 绑定的任务会切换为「输出式学习」，从而出现在学习列表。
+  Future<void> _bindTask(String? taskId) async {
+    if (taskId == null) return;
+    final ActionItemRepository actions = context.read<ActionItemRepository>();
+    final ActionItem? task = actions.byId(taskId);
+    if (task == null || task.executionMode == ExecutionMode.outputLearning) {
+      return;
+    }
+    await actions.save(
+      task.copyWith(executionMode: ExecutionMode.outputLearning),
+    );
   }
 
   Future<void> _showArchive(
@@ -644,8 +795,8 @@ class _OutputLearningPageState extends State<OutputLearningPage> {
     }
     await actions.setStatus(task.id, ActionItemStatus.inProgress);
     if (!mounted) return;
-    setState(() => _filter = LearningFilter.today);
-    _toast('已清空学习记录，可从今日待学重新开始');
+    setState(() => _filter = LearningFilter.plans);
+    _toast('已清空学习记录，可从学习计划重新开始');
   }
 
   ActionItem? _findTask(List<ActionItem> actions, String id) {
@@ -655,18 +806,7 @@ class _OutputLearningPageState extends State<OutputLearningPage> {
     return null;
   }
 
-  String _filterLabel(LearningFilter filter) {
-    switch (filter) {
-      case LearningFilter.today:
-        return '今日待学';
-      case LearningFilter.reviews:
-        return '间隔复习';
-      case LearningFilter.drafts:
-        return '进行中草稿';
-      case LearningFilter.archive:
-        return '输出成果库';
-    }
-  }
+  
 }
 
 /// 成果查看：按学习步骤分块展示，每块可独立折叠，也可一键全部展开/收起。

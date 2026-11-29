@@ -5,6 +5,7 @@ import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_theme.dart';
 import '../../core/database/repositories.dart';
 import '../../core/models/models.dart';
+import '../../core/utils/date_utils.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/app_chip.dart';
@@ -503,6 +504,13 @@ class _PlanDetailPage extends StatelessWidget {
   }
 }
 
+/// 直接打开某个学习计划的详情。
+Future<void> openLearningPlanDetail(BuildContext context, String planId) {
+  return Navigator.of(context).push(
+    MaterialPageRoute<void>(builder: (_) => _PlanDetailPage(planId: planId)),
+  );
+}
+
 /// 新建学习计划编辑器；`taskTitle` 用于从任务直接进入时预填标题。
 Future<LearningPlan?> openLearningPlanEditor(
   BuildContext context, {
@@ -519,6 +527,18 @@ Future<LearningPlan?> openLearningPlanEditor(
         '# 阶段一 | 先建立认知\n'
         '- 读介绍 | 理解目标 | 用自己的话解释 | 能说 3 点\n',
   );
+
+  final List<ActionItem> bindableTasks = context
+      .read<ActionItemRepository>()
+      .all
+      .where(
+        (ActionItem item) =>
+            !item.isCompleted &&
+            item.status != ActionItemStatus.consolidating,
+      )
+      .toList(growable: false);
+  String? boundTaskId;
+  String boundTaskTitle = '';
 
   LearningScenario scenario = LearningScenario.course;
   LearningClosureMode closureMode = LearningClosureMode.full;
@@ -539,6 +559,7 @@ Future<LearningPlan?> openLearningPlanEditor(
           onPressed: () => Navigator.of(sheetContext).pop(
             LearningPlan.create(
               title: title.text.trim().isEmpty ? '未命名学习计划' : title.text.trim(),
+              taskId: boundTaskId,
               goal: goal.text.trim(),
               basics: basics.text.trim(),
               timeBudgetMinutes: int.tryParse(budget.text.trim()),
@@ -608,6 +629,60 @@ Future<LearningPlan?> openLearningPlanEditor(
             ],
           ),
           const SizedBox(height: AppSpacing.md),
+          Text(
+            '绑定任务（可选；绑定后该任务会变为输出式学习）',
+            style: context.texts.labelSmall,
+          ),
+          const SizedBox(height: 6),
+          StatefulBuilder(
+            builder: (BuildContext context, StateSetter setBind) => Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: <Widget>[
+                AppChip(
+                  label: boundTaskId == null
+                      ? '不绑定任务'
+                      : '已绑定 · $boundTaskTitle',
+                  dense: true,
+                  filled: boundTaskId != null,
+                  icon: boundTaskId == null
+                      ? Icons.link_off_rounded
+                      : Icons.link_rounded,
+                  color: boundTaskId == null
+                      ? context.palette.textSecondary
+                      : context.palette.accent,
+                  onTap: () async {
+                    if (boundTaskId != null) {
+                      setBind(() {
+                        boundTaskId = null;
+                        boundTaskTitle = '';
+                      });
+                      return;
+                    }
+                    final ActionItem? task = await _pickBindTask(
+                      context,
+                      bindableTasks,
+                    );
+                    if (task == null) return;
+                    setBind(() {
+                      boundTaskId = task.id;
+                      boundTaskTitle = task.title;
+                    });
+                  },
+                ),
+                for (final ActionItem task in bindableTasks.take(6))
+                  AppChip(
+                    label: task.title,
+                    dense: true,
+                    onTap: () => setBind(() {
+                      boundTaskId = task.id;
+                      boundTaskTitle = task.title;
+                    }),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
           Text('阶段与步骤（# 阶段，- 步骤；用 | 分隔字段）', style: context.texts.labelSmall),
           const SizedBox(height: 4),
           AppTextField(
@@ -635,6 +710,44 @@ Future<LearningPlan?> openLearningPlanEditor(
   budget.dispose();
   outline.dispose();
   return plan;
+}
+
+Future<ActionItem?> _pickBindTask(
+  BuildContext context,
+  List<ActionItem> tasks,
+) {
+  return showAppSheet<ActionItem>(
+    context,
+    builder: (BuildContext sheetContext) => AppSheetContent(
+      title: tasks.isEmpty ? '没有可绑定的任务' : '选择要绑定的任务',
+      heightFactor: 0.7,
+      maxWidth: 520,
+      actions: <Widget>[
+        AppGhostButton(
+          label: '取消',
+          onPressed: () => Navigator.of(sheetContext).pop(),
+        ),
+      ],
+      child: tasks.isEmpty
+          ? const EmptyState(
+              icon: Icons.inbox_outlined,
+              title: '任务池里没有未完成任务',
+              description: '可以先新建任务，再回来绑定。',
+            )
+          : Column(
+              children: <Widget>[
+                for (final ActionItem task in tasks)
+                  ListTile(
+                    title: Text(task.title),
+                    subtitle: task.scheduledDate == null
+                        ? null
+                        : Text(AppDate.monthDayLabel(task.scheduledDate!)),
+                    onTap: () => Navigator.of(sheetContext).pop(task),
+                  ),
+              ],
+            ),
+    ),
+  );
 }
 
 List<LearningPhase> _parsePhases(String raw) {
