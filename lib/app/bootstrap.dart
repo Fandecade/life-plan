@@ -240,6 +240,10 @@ class AppBootstrap {
       reviewLogs: reviewLogs,
       learningSessions: learningSessions,
       learningPlans: learningPlans,
+      blocks: timeBlocks,
+      countdowns: countdowns,
+      artifacts: artifacts,
+      insights: insights,
       undoBox: db.settings,
     );
     final AiAssistantService aiAssistant = AiAssistantService(

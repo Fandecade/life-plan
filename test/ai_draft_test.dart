@@ -66,6 +66,10 @@ void main() {
       schedules: bootstrap.schedules,
       learningSessions: bootstrap.learningSessions,
       learningPlans: bootstrap.learningPlans,
+      blocks: bootstrap.timeBlocks,
+      countdowns: bootstrap.countdowns,
+      artifacts: bootstrap.artifacts,
+      insights: bootstrap.insights,
       habits: bootstrap.foggHabits,
       reviewLogs: bootstrap.reviewLogs,
     );
@@ -219,6 +223,10 @@ void main() {
       schedules: bootstrap.schedules,
       learningSessions: bootstrap.learningSessions,
       learningPlans: bootstrap.learningPlans,
+      blocks: bootstrap.timeBlocks,
+      countdowns: bootstrap.countdowns,
+      artifacts: bootstrap.artifacts,
+      insights: bootstrap.insights,
       habits: bootstrap.foggHabits,
       reviewLogs: bootstrap.reviewLogs,
     );
@@ -365,6 +373,10 @@ void main() {
       schedules: bootstrap.schedules,
       learningSessions: bootstrap.learningSessions,
       learningPlans: bootstrap.learningPlans,
+      blocks: bootstrap.timeBlocks,
+      countdowns: bootstrap.countdowns,
+      artifacts: bootstrap.artifacts,
+      insights: bootstrap.insights,
       habits: bootstrap.foggHabits,
       reviewLogs: bootstrap.reviewLogs,
     );
@@ -413,6 +425,10 @@ void main() {
       schedules: bootstrap.schedules,
       learningSessions: bootstrap.learningSessions,
       learningPlans: bootstrap.learningPlans,
+      blocks: bootstrap.timeBlocks,
+      countdowns: bootstrap.countdowns,
+      artifacts: bootstrap.artifacts,
+      insights: bootstrap.insights,
       habits: bootstrap.foggHabits,
       reviewLogs: bootstrap.reviewLogs,
     );
@@ -501,5 +517,76 @@ void main() {
 
     await base.undoLast();
     expect(bootstrap.learningPlans.byId(plan.id), isNull);
+  });
+
+  test('时间块与规律卡可生成、落库并撤销', () async {
+    final AiDraftApplier applier = AiDraftApplier(
+      visions: bootstrap.visions,
+      capabilities: bootstrap.capabilities,
+      actions: bootstrap.actions,
+      projects: bootstrap.projects,
+      routines: bootstrap.weeklyRoutines,
+      schedules: bootstrap.schedules,
+      learningSessions: bootstrap.learningSessions,
+      learningPlans: bootstrap.learningPlans,
+      blocks: bootstrap.timeBlocks,
+      countdowns: bootstrap.countdowns,
+      artifacts: bootstrap.artifacts,
+      insights: bootstrap.insights,
+      habits: bootstrap.foggHabits,
+      reviewLogs: bootstrap.reviewLogs,
+    );
+
+    final AiApplyResult result = await applier.apply(<AiDraft>[
+      const AiDraft(
+        id: 'nb-1',
+        tool: 'create_time_block',
+        args: <String, dynamic>{
+          'title': '写复盘模板',
+          'startAt': '2026-11-30T09:00',
+          'durationMinutes': 45,
+        },
+        summary: '时间块',
+      ),
+      const AiDraft(
+        id: 'nb-2',
+        tool: 'add_insight',
+        args: <String, dynamic>{
+          'situation': '任务估时超过 2 小时',
+          'approach': '先拆成 30 分钟子任务',
+          'boundary': '探索型任务除外',
+        },
+        summary: '规律卡',
+      ),
+    ]);
+
+    expect(result.created, 2);
+    expect(
+      bootstrap.timeBlocks.all.any(
+        (TimeBlock item) => item.title == '写复盘模板',
+      ),
+      isTrue,
+    );
+    expect(
+      bootstrap.insights.all.any(
+        (Insight item) => item.situation.contains('估时超过'),
+      ),
+      isTrue,
+    );
+
+    await applier.undoLast();
+    await applier.undoLast();
+    expect(
+      bootstrap.timeBlocks.all.any(
+        (TimeBlock item) => item.title == '写复盘模板',
+      ),
+      isFalse,
+    );
+    expect(
+      bootstrap.insights.all.any(
+        (Insight item) => item.situation.contains('估时超过'),
+      ),
+      isFalse,
+    );
   });
 }

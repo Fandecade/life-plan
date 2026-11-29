@@ -459,6 +459,98 @@ class AiToolRegistry {
         'required': <String>['planTitle', 'phases'],
       },
     ),
+    AiToolSpec(
+      name: 'create_time_block',
+      description: '生成时间块草稿（startAt=yyyy-MM-ddTHH:mm），可关联任务。',
+      parameters: <String, dynamic>{
+        'type': 'object',
+        'properties': <String, dynamic>{
+          'title': <String, dynamic>{'type': 'string'},
+          'startAt': <String, dynamic>{
+            'type': 'string',
+            'description': 'yyyy-MM-ddTHH:mm',
+          },
+          'durationMinutes': <String, dynamic>{'type': 'integer'},
+          'taskTitle': <String, dynamic>{'type': 'string'},
+        },
+        'required': <String>['title', 'startAt'],
+      },
+    ),
+    AiToolSpec(
+      name: 'create_countdown',
+      description: '生成主页倒计时草稿（targetAt=yyyy-MM-ddTHH:mm 或 yyyy-MM-dd）。',
+      parameters: <String, dynamic>{
+        'type': 'object',
+        'properties': <String, dynamic>{
+          'title': <String, dynamic>{'type': 'string'},
+          'targetAt': <String, dynamic>{'type': 'string'},
+          'dateOnly': <String, dynamic>{'type': 'boolean'},
+          'taskTitle': <String, dynamic>{'type': 'string'},
+        },
+        'required': <String>['title', 'targetAt'],
+      },
+    ),
+    AiToolSpec(
+      name: 'create_artifact',
+      description:
+          '生成能力成果草稿（type=explanation/derivation/exercise/code/project/presentation）。',
+      parameters: <String, dynamic>{
+        'type': 'object',
+        'properties': <String, dynamic>{
+          'title': <String, dynamic>{'type': 'string'},
+          'type': <String, dynamic>{
+            'type': 'string',
+            'enum': <String>[
+              'explanation',
+              'derivation',
+              'exercise',
+              'code',
+              'project',
+              'presentation',
+            ],
+          },
+          'capabilityTitle': <String, dynamic>{'type': 'string'},
+          'taskTitle': <String, dynamic>{'type': 'string'},
+          'url': <String, dynamic>{'type': 'string'},
+          'note': <String, dynamic>{'type': 'string'},
+        },
+        'required': <String>['title'],
+      },
+    ),
+    AiToolSpec(
+      name: 'add_insight',
+      description: '生成规律卡草稿：当 situation 时，用 approach 有效。',
+      parameters: <String, dynamic>{
+        'type': 'object',
+        'properties': <String, dynamic>{
+          'situation': <String, dynamic>{'type': 'string'},
+          'approach': <String, dynamic>{'type': 'string'},
+          'boundary': <String, dynamic>{'type': 'string'},
+          'periodKey': <String, dynamic>{'type': 'string'},
+          'source': <String, dynamic>{
+            'type': 'string',
+            'enum': <String>['weekly', 'monthly', 'yearly'],
+          },
+        },
+        'required': <String>['situation', 'approach'],
+      },
+    ),
+    AiToolSpec(
+      name: 'update_habit_recipe',
+      description:
+          '更新已有微习惯的配方（锚点/微行为/庆祝/愿望），按微行为或 id 定位。',
+      parameters: <String, dynamic>{
+        'type': 'object',
+        'properties': <String, dynamic>{
+          'habitTitle': <String, dynamic>{'type': 'string'},
+          'anchorPrompt': <String, dynamic>{'type': 'string'},
+          'tinyBehavior': <String, dynamic>{'type': 'string'},
+          'celebration': <String, dynamic>{'type': 'string'},
+          'aspiration': <String, dynamic>{'type': 'string'},
+        },
+        'required': <String>['habitTitle'],
+      },
+    ),
   ];
 
   Future<Map<String, dynamic>> execute(
@@ -652,6 +744,36 @@ class AiToolRegistry {
           'regenerate_followup_steps',
           arguments,
           '重生成计划「${_text(arguments['planTitle'])}」的后续步骤',
+        );
+      case 'create_time_block':
+        return _draft(
+          'create_time_block',
+          arguments,
+          '时间块「${_text(arguments['title'])}」',
+        );
+      case 'create_countdown':
+        return _draft(
+          'create_countdown',
+          arguments,
+          '倒计时「${_text(arguments['title'])}」',
+        );
+      case 'create_artifact':
+        return _draft(
+          'create_artifact',
+          arguments,
+          '能力成果「${_text(arguments['title'])}」',
+        );
+      case 'add_insight':
+        return _draft(
+          'add_insight',
+          arguments,
+          '规律卡「当${_text(arguments['situation'])}时」',
+        );
+      case 'update_habit_recipe':
+        return _draft(
+          'update_habit_recipe',
+          arguments,
+          '更新微习惯「${_text(arguments['habitTitle'])}」',
         );
       default:
         return <String, dynamic>{'error': '未知工具：$name'};

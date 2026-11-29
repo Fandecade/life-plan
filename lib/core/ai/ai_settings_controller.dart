@@ -24,6 +24,8 @@ class AiSettingsController extends ChangeNotifier {
   static const String _kProviderKind = 'ai.provider';
   static const String _kReadOnly = 'ai.readOnly';
   static const String _kFloatingButton = 'ai.floatingButton';
+  static const String _kFloatingX = 'ai.floatingX';
+  static const String _kFloatingY = 'ai.floatingY';
   static const String _kCurrentConversation = 'ai.currentConversation';
   static const String _kLegacyMessages = 'ai.messages';
 
@@ -37,6 +39,8 @@ class AiSettingsController extends ChangeNotifier {
   AiProviderKind _providerKind = AiProviderKind.openai;
   bool _readOnly = true;
   bool _floatingButton = true;
+  double? _floatingX;
+  double? _floatingY;
   String? _apiKey;
   List<AiConversation> _conversations = <AiConversation>[];
   String? _currentId;
@@ -45,6 +49,10 @@ class AiSettingsController extends ChangeNotifier {
   String get model => _model;
   bool get readOnly => _readOnly;
   bool get floatingButtonEnabled => _floatingButton;
+
+  /// 浮球相对位置（0–1，左上角）；为空时用默认右下角。
+  double? get floatingX => _floatingX;
+  double? get floatingY => _floatingY;
   bool get hasKey => (_apiKey ?? '').isNotEmpty;
   String? get apiKey => _apiKey;
   AiProviderKind get providerKind => _providerKind;
@@ -70,6 +78,8 @@ class AiSettingsController extends ChangeNotifier {
     _model = '${_box.get(_kModel) ?? ''}'.trim();
     _readOnly = (_box.get(_kReadOnly) as bool?) ?? true;
     _floatingButton = (_box.get(_kFloatingButton) as bool?) ?? true;
+    _floatingX = (_box.get(_kFloatingX) as num?)?.toDouble();
+    _floatingY = (_box.get(_kFloatingY) as num?)?.toDouble();
     _providerKind = AiProviderKind.fromName(_box.get(_kProviderKind));
     _apiKey = await _keyStore.read();
 
@@ -130,6 +140,15 @@ class AiSettingsController extends ChangeNotifier {
     if (_floatingButton == value) return;
     _floatingButton = value;
     await _box.put(_kFloatingButton, value);
+    notifyListeners();
+  }
+
+  /// 保存浮球相对位置（0–1，左上角），下次启动恢复。
+  Future<void> saveFloatingPosition(double x, double y) async {
+    _floatingX = x.clamp(0.0, 1.0);
+    _floatingY = y.clamp(0.0, 1.0);
+    await _box.put(_kFloatingX, _floatingX);
+    await _box.put(_kFloatingY, _floatingY);
     notifyListeners();
   }
 

@@ -23,6 +23,10 @@ class AiDraftApplier {
     required this.reviewLogs,
     required this.learningSessions,
     required this.learningPlans,
+    required this.blocks,
+    required this.countdowns,
+    required this.artifacts,
+    required this.insights,
     Box<dynamic>? undoBox,
   }) : _undoBox = undoBox {
     _restoreUndo();
@@ -38,6 +42,10 @@ class AiDraftApplier {
   final ReviewLogRepository reviewLogs;
   final LearningSessionRepository learningSessions;
   final LearningPlanRepository learningPlans;
+  final TimeBlockRepository blocks;
+  final CountdownRepository countdowns;
+  final ArtifactRepository artifacts;
+  final InsightRepository insights;
   final Box<dynamic>? _undoBox;
 
   final List<_UndoOp> _undo = <_UndoOp>[];
@@ -518,6 +526,120 @@ class AiDraftApplier {
             );
             _undo.add(_UndoOp(_UndoKind.planUpdate, plan.id, extra: original));
             created++;
+          case 'create_time_block':
+            final String blockTitle = _text(draft.args['title']);
+            if (blockTitle.isEmpty) throw const _DraftError('时间块标题为空');
+            final DateTime? startAt = DateTime.tryParse(
+              _text(draft.args['startAt']),
+            );
+            if (startAt == null) {
+              throw const _DraftError('startAt 时间格式不正确');
+            }
+            final int minutes = _minutes(draft.args['durationMinutes']) ?? 30;
+            final String blockTaskTitle = _text(draft.args['taskTitle']);
+            final ActionItem? blockTask = blockTaskTitle.isEmpty
+                ? null
+                : _findTaskEntity(blockTaskTitle);
+            if (blockTaskTitle.isNotEmpty && blockTask == null) {
+              throw const _DraftError('找不到要关联的任务');
+            }
+            final TimeBlock block = await blocks.schedule(
+              title: blockTitle,
+              startAt: startAt,
+              durationMinutes: minutes,
+              actionItemId: blockTask?.id,
+            );
+            _undo.add(_UndoOp(_UndoKind.timeBlock, block.id));
+            created++;
+          case 'create_countdown':
+            final String countdownTitle = _text(draft.args['title']);
+            if (countdownTitle.isEmpty) {
+              throw const _DraftError('倒计时标题为空');
+            }
+            final DateTime? targetAt = DateTime.tryParse(
+              _text(draft.args['targetAt']),
+            );
+            if (targetAt == null) {
+              throw const _DraftError('targetAt 时间格式不正确');
+            }
+            final String countdownTaskTitle = _text(draft.args['taskTitle']);
+            final ActionItem? countdownTask = countdownTaskTitle.isEmpty
+                ? null
+                : _findTaskEntity(countdownTaskTitle);
+            if (countdownTaskTitle.isNotEmpty && countdownTask == null) {
+              throw const _DraftError('找不到要关联的任务');
+            }
+            final Countdown countdown = await countdowns.create(
+              title: countdownTitle,
+              targetAt: targetAt,
+              sourceTaskId: countdownTask?.id,
+              dateOnly: _flag(draft.args['dateOnly']),
+            );
+            _undo.add(_UndoOp(_UndoKind.countdown, countdown.id));
+            created++;
+          case 'create_artifact':
+            final String artifactTitle = _text(draft.args['title']);
+            if (artifactTitle.isEmpty) throw const _DraftError('成果标题为空');
+            final String artifactCapabilityTitle = _text(
+              draft.args['capabilityTitle'],
+            );
+            final String? artifactCapabilityId = artifactCapabilityTitle.isEmpty
+                ? null
+                : _findCapability(artifactCapabilityTitle);
+            if (artifactCapabilityTitle.isNotEmpty &&
+                artifactCapabilityId == null) {
+              throw const _DraftError('找不到对应能力');
+            }
+            final String artifactTaskTitle = _text(draft.args['taskTitle']);
+            final ActionItem? artifactTask = artifactTaskTitle.isEmpty
+                ? null
+                : _findTaskEntity(artifactTaskTitle);
+            final Artifact artifact = await artifacts.create(
+              title: artifactTitle,
+              type: _artifactTypeOf(_text(draft.args['type'])),
+              capabilityId: artifactCapabilityId,
+              actionItemId: artifactTask?.id,
+              url: _text(draft.args['url']),
+              note: _text(draft.args['note']),
+            );
+            _undo.add(_UndoOp(_UndoKind.artifact, artifact.id));
+            created++;
+          case 'add_insight':
+            final String situation = _text(draft.args['situation']);
+            final String approach = _text(draft.args['approach']);
+            if (situation.isEmpty || approach.isEmpty) {
+              throw const _DraftError('规律卡需要情境与做法');
+            }
+            final Insight insight = await insights.addInsight(
+              situation: situation,
+              approach: approach,
+              boundary: _text(draft.args['boundary']),
+              periodKey: _text(draft.args['periodKey']),
+              source: InsightSource.fromName(draft.args['source']),
+            );
+            _undo.add(_UndoOp(_UndoKind.insight, insight.id));
+            created++;
+          case 'update_habit_recipe':
+            final String habitTitle = _text(draft.args['habitTitle']);
+            final FoggHabit? habit = _findHabitEntity(habitTitle);
+            if (habit == null) throw const _DraftError('找不到该微习惯');
+            final String originalHabit = jsonEncode(habit.toJson());
+            await habits.save(
+              habit.copyWith(
+                anchorPrompt: _optional(draft.args['anchorPrompt']),
+                tinyBehavior: _optional(draft.args['tinyBehavior']),
+                celebration: _optional(draft.args['celebration']),
+                aspiration: _optional(draft.args['aspiration']),
+              ),
+            );
+            _undo.add(
+              _UndoOp(
+                _UndoKind.habitUpdate,
+                habit.id,
+                extra: originalHabit,
+              ),
+            );
+            created++;
           default:
             errors.add('未知草稿类型：${draft.tool}');
         }
@@ -579,6 +701,22 @@ class AiDraftApplier {
                 phasesJson: '${data['phasesJson'] ?? '[]'}',
                 version: (data['version'] as num?)?.toInt(),
                 status: LearningPlanStatus.fromName(data['status']),
+              ),
+            );
+          }
+        case _UndoKind.timeBlock:
+          await blocks.softDelete(op.id);
+        case _UndoKind.countdown:
+          await countdowns.softDelete(op.id);
+        case _UndoKind.artifact:
+          await artifacts.softDelete(op.id);
+        case _UndoKind.insight:
+          await insights.softDelete(op.id);
+        case _UndoKind.habitUpdate:
+          if (op.extra != null) {
+            await habits.save(
+              FoggHabit.fromJson(
+                (jsonDecode(op.extra!) as Map).cast<String, dynamic>(),
               ),
             );
           }
@@ -745,6 +883,42 @@ class AiDraftApplier {
     );
   }
 
+  bool _flag(Object? value) {
+    if (value is bool) return value;
+    return _text(value) == 'true';
+  }
+
+  String? _optional(Object? value) {
+    final String text = _text(value);
+    return text.isEmpty ? null : text;
+  }
+
+  ArtifactType _artifactTypeOf(String value) {
+    switch (value.trim()) {
+      case 'derivation':
+        return ArtifactType.derivation;
+      case 'exercise':
+        return ArtifactType.exercise;
+      case 'code':
+        return ArtifactType.code;
+      case 'project':
+        return ArtifactType.project;
+      case 'presentation':
+        return ArtifactType.presentation;
+      default:
+        return ArtifactType.explanation;
+    }
+  }
+
+  FoggHabit? _findHabitEntity(String title) {
+    final String key = title.trim();
+    if (key.isEmpty) return null;
+    for (final FoggHabit habit in habits.all) {
+      if (habit.id == key || habit.tinyBehavior.trim() == key) return habit;
+    }
+    return null;
+  }
+
   ActionItem? _findTaskEntity(String title) {
     for (final ActionItem item in actions.all) {
       if (_key(item.title) == _key(title)) return item;
@@ -831,7 +1005,12 @@ class AiDraftApplier {
     'cancel_schedule' => 15,
     'create_weekly_routine' => 6,
     'create_habit_recipe' => 7,
+    'add_insight' => 7,
     'propose_review_adjustments' => 8,
+    'create_time_block' => 5,
+    'create_countdown' => 5,
+    'create_artifact' => 6,
+    'update_habit_recipe' => 16,
     _ => 9,
   };
 }
@@ -864,6 +1043,11 @@ enum _UndoKind {
   learning,
   plan,
   planUpdate,
+  timeBlock,
+  countdown,
+  artifact,
+  insight,
+  habitUpdate,
 }
 
 class _UndoOp {

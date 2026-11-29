@@ -23,10 +23,11 @@ class AiAssistantService extends ChangeNotifier {
       '规则：\n'
       '1. 需要事实时先调用只读工具查询，不要编造 id、标题或数据。\n'
       '2. 需要创建愿景/能力/阶段成果/项目/任务/排期时，调用对应写工具生成草稿；写工具不会立刻落库，用户确认后才执行。\n'
-      '3. 一次回复里不要重复生成同一项草稿；生成后向用户简要说明将创建什么。\n'
-      '4. 回答使用简体中文，先给结论，再给理由/步骤，避免空话。\n'
-      '5. 信息不足时先问 1-2 个关键问题，不要假设。\n'
-      '6. 生成学习计划时调用 create_learning_plan：3–5 个阶段、每阶段 2–4 步、总步骤不超过 12；每步必须包含 purpose、actions、outputPrompt、completionCriteria；首次只生成完整阶段路线与当前阶段步骤。需要调整后续时调用 regenerate_followup_steps，不要推翻已完成阶段。';
+      '3. 需要安排时间块、主页倒计时、能力成果、复盘规律卡，或修改已有微习惯配方时，调用 create_time_block / create_countdown / create_artifact / add_insight / update_habit_recipe 生成草稿。\n'
+      '4. 一次回复里不要重复生成同一项草稿；生成后向用户简要说明将创建什么。\n'
+      '5. 回答使用简体中文，先给结论，再给理由/步骤，避免空话。\n'
+      '6. 信息不足时先问 1-2 个关键问题，不要假设。\n'
+      '7. 生成学习计划时调用 create_learning_plan：3–5 个阶段、每阶段 2–4 步、总步骤不超过 12；每步必须包含 purpose、actions、outputPrompt、completionCriteria；首次只生成完整阶段路线与当前阶段步骤。需要调整后续时调用 regenerate_followup_steps，不要推翻已完成阶段。';
 
   final AiSettingsController _settings;
   final AiToolRegistry _tools;
