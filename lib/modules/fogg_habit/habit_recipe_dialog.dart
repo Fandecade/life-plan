@@ -55,7 +55,9 @@ class _HabitRecipeDialogState extends State<_HabitRecipeDialog> {
   late final TextEditingController _celebration;
   late final TextEditingController _frictionNote;
   late final TextEditingController _candidateInput;
+  late final TextEditingController _aspiration;
   late AnchorPeriod _period;
+  int _step = 0;
   late FrictionProfile _frictions;
   late String? _actionItemId;
   bool _saving = false;
@@ -80,6 +82,8 @@ class _HabitRecipeDialogState extends State<_HabitRecipeDialog> {
     _frictions = habit?.frictions ?? const FrictionProfile();
     _frictionNote = TextEditingController(text: _frictions.note);
     _candidateInput = TextEditingController();
+    _aspiration = TextEditingController(text: habit?.aspiration ?? '');
+    _step = habit == null ? 0 : 1;
     _period = habit?.anchorPeriod ?? AnchorPeriod.anytime;
     _actionItemId = habit?.linkedActionItemId ?? widget.linkedActionItemId;
   }
@@ -91,6 +95,7 @@ class _HabitRecipeDialogState extends State<_HabitRecipeDialog> {
     _celebration.dispose();
     _frictionNote.dispose();
     _candidateInput.dispose();
+    _aspiration.dispose();
     super.dispose();
   }
 
@@ -111,6 +116,7 @@ class _HabitRecipeDialogState extends State<_HabitRecipeDialog> {
   Future<void> _save() async {
     final String anchor = _anchor.text.trim();
     final String tiny = _tiny.text.trim();
+    final String aspiration = _aspiration.text.trim();
     if (anchor.isEmpty || tiny.isEmpty) return;
     setState(() => _saving = true);
 
@@ -123,6 +129,7 @@ class _HabitRecipeDialogState extends State<_HabitRecipeDialog> {
       target = widget.habit!.copyWith(
         anchorPrompt: anchor,
         tinyBehavior: tiny,
+        aspiration: aspiration,
         celebration: _celebration.text.trim(),
         anchorPeriod: _period,
         frictions: frictions,
@@ -133,6 +140,7 @@ class _HabitRecipeDialogState extends State<_HabitRecipeDialog> {
       target = await habits.create(
         anchorPrompt: anchor,
         tinyBehavior: tiny,
+        aspiration: aspiration,
         celebration: _celebration.text.trim().isEmpty
             ? '握拳，默念：我做到了'
             : _celebration.text.trim(),
@@ -177,6 +185,50 @@ class _HabitRecipeDialogState extends State<_HabitRecipeDialog> {
   String _progressivelySmaller(String text) {
     if (text.isEmpty) return '打开文档，写下 1 句话';
     return '$text（先做一半）';
+  }
+
+  String get _stepLabel => switch (_step) {
+    0 => '设计',
+    1 => '配方',
+    _ => '确认',
+  };
+
+  String get _abcSentence {
+    final String anchor = _anchor.text.trim();
+    final String tiny = _tiny.text.trim();
+    final String celebration = _celebration.text.trim();
+    return '在【${anchor.isEmpty ? '锚点' : anchor}】之后，'
+        '我会【${tiny.isEmpty ? '微行为' : tiny}】，'
+        '然后【${celebration.isEmpty ? '庆祝' : celebration}】。';
+  }
+
+  void _nextStep() {
+    if (_step == 1 &&
+        (_anchor.text.trim().isEmpty || _tiny.text.trim().isEmpty)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('先填好微行为与锚点')),
+      );
+      return;
+    }
+    if (_step < 2) setState(() => _step++);
+  }
+
+  Widget _stepBar(BuildContext context, AppPalette palette) {
+    const List<String> labels = <String>['设计', '配方', '确认'];
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: <Widget>[
+        for (int index = 0; index < labels.length; index++)
+          AppChip(
+            label: '${index + 1} ${labels[index]}',
+            dense: true,
+            filled: _step == index,
+            color: palette.accent,
+            onTap: () => setState(() => _step = index),
+          ),
+      ],
+    );
   }
 
   @override
@@ -225,160 +277,236 @@ class _HabitRecipeDialogState extends State<_HabitRecipeDialog> {
           label: '取消',
           onPressed: () => Navigator.of(context).pop(),
         ),
-        AppPrimaryButton(
-          label: _isEditing ? '保存配方' : '创建习惯',
-          onPressed: _saving ? null : _save,
-        ),
+
       ],
       child: SingleChildScrollView(
         physics: _mapDragging ? const NeverScrollableScrollPhysics() : null,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            _label(context, '锚点场景（首选提示）'),
-            AppTextField(
-              key: const ValueKey<String>('habit-anchor'),
-              controller: _anchor,
-              hintText: '例如：早上泡好咖啡后 / 晚饭后坐到书桌前',
-            ),
-            const SizedBox(height: AppSpacing.md),
-            _label(context, '微行为（15 秒～2 分钟可启动）'),
-            AppTextField(
-              key: const ValueKey<String>('habit-tiny'),
-              controller: _tiny,
-              hintText: '例如：打开文档写 3 行要点',
-            ),
-            const SizedBox(height: AppSpacing.md),
-            _label(context, '即时庆祝'),
-            AppTextField(controller: _celebration, hintText: '握拳 / 默念短句 / 微笑'),
-            const SizedBox(height: AppSpacing.md),
-            _label(context, '锚点时段'),
-            const SizedBox(height: 5),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: <Widget>[
-                for (final AnchorPeriod period in AnchorPeriod.values)
-                  AppChip(
-                    label: period.label,
-                    dense: true,
-                    filled: _period == period,
-                    color: palette.accent,
-                    onTap: () => setState(() => _period = period),
-                  ),
-              ],
-            ),
+            _stepBar(context, palette),
             const SizedBox(height: AppSpacing.lg),
-            _label(context, '5 维阻力检查（勾选后先降阻，再谈坚持）'),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: <Widget>[
-                _frictionChip(context, '时间', _frictions.time, (v) {
-                  setState(() => _frictions = _frictions.copyWith(time: v));
-                }),
-                _frictionChip(context, '金钱', _frictions.money, (v) {
-                  setState(() => _frictions = _frictions.copyWith(money: v));
-                }),
-                _frictionChip(context, '体力', _frictions.energy, (v) {
-                  setState(() => _frictions = _frictions.copyWith(energy: v));
-                }),
-                _frictionChip(context, '脑力', _frictions.brain, (v) {
-                  setState(() => _frictions = _frictions.copyWith(brain: v));
-                }),
-                _frictionChip(context, '日程习惯', _frictions.routine, (v) {
-                  setState(() => _frictions = _frictions.copyWith(routine: v));
-                }),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            AppTextField(
-              controller: _frictionNote,
-              dense: true,
-              hintText: '降阻准备：提前把笔记本摊在桌上…',
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            _label(context, '行为集群与焦点地图'),
-            const SizedBox(height: 6),
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: AppTextField(
-                    controller: _candidateInput,
-                    dense: true,
-                    hintText: '输入候选行为，回车加入',
-                    onSubmitted: (_) => _addCandidate(),
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                AppGhostButton(
-                  label: '加入',
-                  icon: Icons.add_rounded,
-                  dense: true,
-                  onPressed: _addCandidate,
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            SizedBox(
-              height: 226,
-              child: _FocusMap(
-                candidates: candidates,
-                onInteracting: (bool active) {
-                  if (_mapDragging == active) return;
-                  setState(() => _mapDragging = active);
-                },
+            if (_step == 0) ...<Widget>[
+              _label(context, '① 愿望：想改善什么（写结果，不写动作）'),
+              AppTextField(
+                key: const ValueKey<String>('habit-aspiration'),
+                controller: _aspiration,
+                hintText: '例如：改善口腔健康 / 更有条理',
               ),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              '点击节点确认是否放入焦点地图；拖动可调整难度与影响力，左上为「高影响 · 易起步」黄金行为区。',
-              style: context.texts.labelSmall,
-            ),
-            if (candidates.isNotEmpty) ...<Widget>[
+              const SizedBox(height: AppSpacing.lg),
+              _label(context, '② 候选行为：先多列，不做判断'),
+              const SizedBox(height: 6),
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: AppTextField(
+                      controller: _candidateInput,
+                      dense: true,
+                      hintText: '输入候选行为，回车加入',
+                      onSubmitted: (_) => _addCandidate(),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  AppGhostButton(
+                    label: '加入',
+                    icon: Icons.add_rounded,
+                    dense: true,
+                    onPressed: _addCandidate,
+                  ),
+                ],
+              ),
               const SizedBox(height: AppSpacing.sm),
+              SizedBox(
+                height: 226,
+                child: _FocusMap(
+                  candidates: candidates,
+                  onInteracting: (bool active) {
+                    if (_mapDragging == active) return;
+                    setState(() => _mapDragging = active);
+                  },
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                '③ 黄金行为：左上为「高影响 · 易起步」；点节点选中，选中后会填入微行为。',
+                style: context.texts.labelSmall,
+              ),
+              if (candidates.isNotEmpty) ...<Widget>[
+                const SizedBox(height: AppSpacing.sm),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: <Widget>[
+                    for (final BehaviorCandidate candidate in candidates)
+                      AppChip(
+                        label: candidate.title,
+                        dense: true,
+                        filled: candidate.isSelected,
+                        color: candidate.isGolden
+                            ? palette.success
+                            : palette.accent,
+                        onTap: () async {
+                          await context
+                              .read<BehaviorCandidateRepository>()
+                              .save(
+                                candidate.copyWith(
+                                  isSelected: !candidate.isSelected,
+                                ),
+                              );
+                          if (candidate.isSelected) return;
+                          _tiny.text = candidate.title;
+                        },
+                      ),
+                  ],
+                ),
+              ],
+            ],
+            if (_step == 1) ...<Widget>[
+              _label(context, '④ 缩到微小（15 秒～2 分钟可启动）'),
+              AppTextField(
+                key: const ValueKey<String>('habit-tiny'),
+                controller: _tiny,
+                hintText: '例如：打开文档写 3 行要点',
+              ),
+              const SizedBox(height: AppSpacing.md),
+              _label(context, '⑤ 锚点：挂在哪个稳定的旧习惯之后'),
+              AppTextField(
+                key: const ValueKey<String>('habit-anchor'),
+                controller: _anchor,
+                hintText: '例如：早上泡好咖啡后 / 晚饭后坐到书桌前',
+              ),
+              const SizedBox(height: AppSpacing.md),
+              _label(context, '⑥ 即时庆祝（完成后几秒内）'),
+              AppTextField(
+                controller: _celebration,
+                hintText: '握拳 / 默念短句 / 微笑',
+              ),
+              const SizedBox(height: AppSpacing.md),
+              _label(context, '锚点时段'),
+              const SizedBox(height: 5),
               Wrap(
                 spacing: 6,
                 runSpacing: 6,
                 children: <Widget>[
-                  for (final BehaviorCandidate candidate in candidates)
+                  for (final AnchorPeriod period in AnchorPeriod.values)
                     AppChip(
-                      label: candidate.title,
+                      label: period.label,
                       dense: true,
-                      filled: candidate.isSelected,
-                      color: candidate.isGolden
-                          ? palette.success
-                          : palette.accent,
-                      onTap: () async {
-                        await context.read<BehaviorCandidateRepository>().save(
-                          candidate.copyWith(isSelected: !candidate.isSelected),
-                        );
-                        if (candidate.isSelected) return;
-                        _tiny.text = candidate.title;
-                      },
+                      filled: _period == period,
+                      color: palette.accent,
+                      onTap: () => setState(() => _period = period),
                     ),
                 ],
               ),
+              const SizedBox(height: AppSpacing.lg),
+              _label(context, '5 维阻力检查（勾选后先降阻，再谈坚持）'),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: <Widget>[
+                  _frictionChip(context, '时间', _frictions.time, (v) {
+                    setState(() => _frictions = _frictions.copyWith(time: v));
+                  }),
+                  _frictionChip(context, '金钱', _frictions.money, (v) {
+                    setState(() => _frictions = _frictions.copyWith(money: v));
+                  }),
+                  _frictionChip(context, '体力', _frictions.energy, (v) {
+                    setState(() => _frictions = _frictions.copyWith(energy: v));
+                  }),
+                  _frictionChip(context, '脑力', _frictions.brain, (v) {
+                    setState(() => _frictions = _frictions.copyWith(brain: v));
+                  }),
+                  _frictionChip(context, '日程习惯', _frictions.routine, (v) {
+                    setState(
+                      () => _frictions = _frictions.copyWith(routine: v),
+                    );
+                  }),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              AppTextField(
+                controller: _frictionNote,
+                dense: true,
+                hintText: '降阻准备：提前把笔记本摊在桌上…',
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Row(
+                children: <Widget>[
+                  Icon(
+                    Icons.link_rounded,
+                    size: 14,
+                    color: palette.textTertiary,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      actionTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.texts.bodySmall,
+                    ),
+                  ),
+                  AppGhostButton(
+                    label: '更换',
+                    dense: true,
+                    onPressed: () => _pickAction(actions),
+                  ),
+                ],
+              ),
             ],
-            const SizedBox(height: AppSpacing.md),
+            if (_step == 2) ...<Widget>[
+              _label(context, '确认配方卡'),
+              const SizedBox(height: 6),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(AppSpacing.md),
+                decoration: BoxDecoration(
+                  color: palette.surfaceMuted,
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  border: Border.all(color: palette.hairline),
+                ),
+                child: Text(
+                  _abcSentence,
+                  style: context.texts.bodyLarge?.copyWith(height: 1.7),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                '把这句话贴在锚点发生的地方：牙刷旁、咖啡机边、电脑屏幕边缘。',
+                style: context.texts.labelSmall,
+              ),
+              if (_aspiration.text.trim().isNotEmpty) ...<Widget>[
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  '愿望：${_aspiration.text.trim()}',
+                  style: context.texts.bodySmall,
+                ),
+              ],
+            ],
+            const SizedBox(height: AppSpacing.lg),
             Row(
               children: <Widget>[
-                Icon(Icons.link_rounded, size: 14, color: palette.textTertiary),
-                const SizedBox(width: 6),
+                if (_step > 0)
+                  AppGhostButton(
+                    label: '上一步',
+                    dense: true,
+                    onPressed: () => setState(() => _step--),
+                  ),
+                const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: Text(
-                    actionTitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.texts.bodySmall,
+                    '${_step + 1}/3 · ${_stepLabel}',
+                    style: context.texts.labelSmall,
                   ),
                 ),
-                AppGhostButton(
-                  label: '更换',
-                  dense: true,
-                  onPressed: () => _pickAction(actions),
-                ),
+                if (_step < 2)
+                  AppPrimaryButton(label: '下一步', onPressed: _nextStep),
+                if (_step == 2)
+                  AppPrimaryButton(
+                    label: _isEditing ? '保存配方' : '创建习惯',
+                    onPressed: _saving ? null : _save,
+                  ),
               ],
             ),
           ],

@@ -71,6 +71,7 @@ class _HabitActionLineViewState extends State<HabitActionLineView> {
   double _motivation = 5;
   bool _applying = false;
   bool _chartDragging = false;
+  String _troubleshoot = 'prompt';
 
   String _cacheSignature = '';
   Map<String, ActionPoint> _currentPoints = <String, ActionPoint>{};
@@ -425,6 +426,7 @@ class _HabitActionLineViewState extends State<HabitActionLineView> {
             ],
           ),
           const SizedBox(height: AppSpacing.sm),
+
           Container(
             padding: const EdgeInsets.all(AppSpacing.md),
             decoration: BoxDecoration(
@@ -510,6 +512,42 @@ class _HabitActionLineViewState extends State<HabitActionLineView> {
                 Text(_combHint(selected), style: context.texts.labelSmall),
                 const SizedBox(height: AppSpacing.sm),
                 _sliders(context, palette),
+                const SizedBox(height: AppSpacing.md),
+                Text(
+                  '没做到时按 P → A → M 排查（先提示，再能力，最后动机）',
+                  style: context.texts.labelSmall,
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: <Widget>[
+                    for (final (String, String) item in <(String, String)>[
+                      ('prompt', 'P · 提示'),
+                      ('ability', 'A · 能力'),
+                      ('motivation', 'M · 动机'),
+                    ])
+                      AppChip(
+                        label: item.$2,
+                        dense: true,
+                        filled: _troubleshoot == item.$1,
+                        color: palette.accent,
+                        onTap: () => setState(() => _troubleshoot = item.$1),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  switch (_troubleshoot) {
+                    'ability' =>
+                      '能力：行为悄悄变大了？把「${selected.tinyBehavior}」再缩小一半。',
+                    'motivation' =>
+                      '动机：前两项没问题时才看状态；动机像天气，别拿它当燃料。',
+                    _ =>
+                      '提示：锚点「${selected.anchorPrompt}」还稳定吗？日程变了就先换锚点。',
+                  },
+                  style: context.texts.bodySmall,
+                ),
               ],
             ),
           ),

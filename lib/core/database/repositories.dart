@@ -735,6 +735,7 @@ class FoggHabitRepository extends JsonEntityRepository<FoggHabit> {
   Future<FoggHabit> create({
     required String anchorPrompt,
     required String tinyBehavior,
+    String aspiration = '',
     String? linkedCapabilityId,
     String? linkedActionItemId,
     AnchorPeriod anchorPeriod = AnchorPeriod.anytime,
@@ -746,6 +747,7 @@ class FoggHabitRepository extends JsonEntityRepository<FoggHabit> {
     final FoggHabit habit = FoggHabit.create(
       anchorPrompt: anchorPrompt,
       tinyBehavior: tinyBehavior,
+      aspiration: aspiration,
       linkedCapabilityId: linkedCapabilityId,
       linkedActionItemId: linkedActionItemId,
       anchorPeriod: anchorPeriod,

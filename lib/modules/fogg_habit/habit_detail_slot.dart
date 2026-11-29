@@ -124,6 +124,17 @@ class HabitDetailSlot extends StatelessWidget {
               decorationColor: palette.textTertiary,
             ),
           ),
+          const SizedBox(height: 2),
+          Text(
+            '「在【${habit.anchorPrompt}】之后，我会【${habit.tinyBehavior}】，然后【${habit.celebration}】。」',
+            style: context.texts.labelSmall?.copyWith(
+              color: palette.textTertiary,
+            ),
+          ),
+          if (habit.aspiration.trim().isNotEmpty) ...<Widget>[
+            const SizedBox(height: 2),
+            Text('愿望：${habit.aspiration}', style: context.texts.labelSmall),
+          ],
           const SizedBox(height: AppSpacing.sm),
           Row(
             children: <Widget>[

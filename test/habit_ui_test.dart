@@ -53,6 +53,9 @@ void main() {
     expect(find.text('新建微习惯'), findsOneWidget);
     expect(find.text('黄金区'), findsOneWidget);
 
+    await tester.tap(find.text('下一步'));
+    await tester.pump();
+
     await tester.enterText(
       find.byKey(const ValueKey<String>('habit-anchor')),
       '洗完澡后',
@@ -61,6 +64,9 @@ void main() {
       find.byKey(const ValueKey<String>('habit-tiny')),
       '把明天要穿的衣服摆好',
     );
+    await tester.pump();
+
+    await tester.tap(find.text('下一步'));
     await tester.pump();
 
     await tester.tap(find.text('创建习惯'));
