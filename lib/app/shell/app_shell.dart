@@ -277,6 +277,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
         final bool isDesktop = constraints.maxWidth >= 920;
+        // 人生规划页的画布需要横向拖动，关闭抽屉滑出手势，避免拖节点时误拉左侧栏；
+        // 该页仍可点顶栏标题打开抽屉，不影响页面切换。
+        final bool swipeDrawerEnabled =
+            !isDesktop && ui.currentRoute != AppRoutes.visionMap;
         final Widget page = current == null
             ? const SizedBox.shrink()
             : current.pageBuilder(context);
@@ -316,10 +320,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                         onSelect: selectRoute,
                       ),
                 // 手机端扩大抽屉拉出热区：左半屏任意位置向右滑都能拉出菜单（不支持桌面端）。
-                drawerEdgeDragWidth: isDesktop
-                    ? null
-                    : constraints.maxWidth * 0.5,
-                drawerEnableOpenDragGesture: !isDesktop,
+                drawerEdgeDragWidth: swipeDrawerEnabled
+                    ? constraints.maxWidth * 0.5
+                    : null,
+                drawerEnableOpenDragGesture: swipeDrawerEnabled,
                 body: GlassBackground(
                   child: Stack(
                     children: <Widget>[

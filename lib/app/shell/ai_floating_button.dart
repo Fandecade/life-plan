@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../app/theme/app_colors.dart';
 import '../../core/ai/ai_settings_controller.dart';
 import '../../core/state/ui_controller.dart';
+import 'mobile_bottom_nav.dart';
 
 /// 全局 AI 浮窗球：可拖动、松手磁吸最近的一条边（另一轴保持自由）、长按隐藏。
 class AiFloatingButton extends StatefulWidget {
@@ -36,7 +37,13 @@ class _AiFloatingButtonState extends State<AiFloatingButton> {
     final double defaultX = screen.width - _size - (desktop ? 24 : 16);
     final double defaultY = screen.height - _size - (desktop ? 24 : 96);
     final double maxX = (screen.width - _size - _edge).clamp(_edge, screen.width);
-    final double maxY = (screen.height - _size - _edge).clamp(
+    // 手机端底部是悬浮导航，浮球必须停在底栏上沿之上，否则会被遮住点不到。
+    final double keepOutBottom = desktop
+        ? _edge
+        : _edge +
+              MobileBottomNav.reservedHeight +
+              MediaQuery.viewPaddingOf(context).bottom;
+    final double maxY = (screen.height - _size - keepOutBottom).clamp(
       _edge,
       screen.height,
     );
@@ -93,8 +100,8 @@ class _AiFloatingButtonState extends State<AiFloatingButton> {
           final double? localY = _y;
           if (localX == null || localY == null) return;
 
-          final double right = screen.width - _size - _edge;
-          final double bottom = screen.height - _size - _edge;
+          final double right = maxX;
+          final double bottom = maxY;
           final double distanceX = math.min(localX - _edge, right - localX);
           final double distanceY = math.min(localY - _edge, bottom - localY);
 

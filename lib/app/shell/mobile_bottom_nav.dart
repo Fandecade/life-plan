@@ -15,6 +15,9 @@ class MobileBottomNav extends StatelessWidget {
     required this.onSelect,
   });
 
+  /// 底栏自身占用高度（不含系统底部安全区），供浮层/浮球避让。
+  static const double reservedHeight = 66 + 10;
+
   final List<AppModuleDescriptor> modules;
   final String currentRoute;
   final ValueChanged<String> onSelect;
