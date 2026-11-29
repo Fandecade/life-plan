@@ -23,6 +23,7 @@ class AiSettingsController extends ChangeNotifier {
   static const String _kModel = 'ai.model';
   static const String _kProviderKind = 'ai.provider';
   static const String _kReadOnly = 'ai.readOnly';
+  static const String _kFloatingButton = 'ai.floatingButton';
   static const String _kCurrentConversation = 'ai.currentConversation';
   static const String _kLegacyMessages = 'ai.messages';
 
@@ -35,6 +36,7 @@ class AiSettingsController extends ChangeNotifier {
   String _model = '';
   AiProviderKind _providerKind = AiProviderKind.openai;
   bool _readOnly = true;
+  bool _floatingButton = true;
   String? _apiKey;
   List<AiConversation> _conversations = <AiConversation>[];
   String? _currentId;
@@ -42,6 +44,7 @@ class AiSettingsController extends ChangeNotifier {
   String get baseUrl => _baseUrl;
   String get model => _model;
   bool get readOnly => _readOnly;
+  bool get floatingButtonEnabled => _floatingButton;
   bool get hasKey => (_apiKey ?? '').isNotEmpty;
   String? get apiKey => _apiKey;
   AiProviderKind get providerKind => _providerKind;
@@ -66,6 +69,7 @@ class AiSettingsController extends ChangeNotifier {
     _baseUrl = '${_box.get(_kBaseUrl) ?? ''}'.trim();
     _model = '${_box.get(_kModel) ?? ''}'.trim();
     _readOnly = (_box.get(_kReadOnly) as bool?) ?? true;
+    _floatingButton = (_box.get(_kFloatingButton) as bool?) ?? true;
     _providerKind = AiProviderKind.fromName(_box.get(_kProviderKind));
     _apiKey = await _keyStore.read();
 
@@ -119,6 +123,13 @@ class AiSettingsController extends ChangeNotifier {
     if (_readOnly == value) return;
     _readOnly = value;
     await _box.put(_kReadOnly, value);
+    notifyListeners();
+  }
+
+  Future<void> setFloatingButton(bool value) async {
+    if (_floatingButton == value) return;
+    _floatingButton = value;
+    await _box.put(_kFloatingButton, value);
     notifyListeners();
   }
 

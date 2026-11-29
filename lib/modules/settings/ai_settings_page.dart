@@ -246,6 +246,15 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
                 ),
               ),
               SettingsRow(
+                icon: Icons.bubble_chart_outlined,
+                title: 'AI 浮窗球',
+                subtitle: '在任意页面右下角显示，点开即聊；可随时关闭',
+                trailing: Switch(
+                  value: settings.floatingButtonEnabled,
+                  onChanged: settings.setFloatingButton,
+                ),
+              ),
+              SettingsRow(
                 icon: Icons.delete_sweep_outlined,
                 title: '清空会话',
                 subtitle: '只删除本地对话记录，不影响业务数据',

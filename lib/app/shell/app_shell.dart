@@ -17,6 +17,7 @@ import '../../modules/home/home_page.dart';
 import '../router/module_routes.dart';
 import '../theme/app_colors.dart';
 
+import 'ai_floating_button.dart';
 import 'app_drawer.dart';
 import 'desktop_side_nav.dart';
 import 'detail_drawer.dart';
@@ -363,6 +364,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                         onClose: ui.closeSchedule,
                         child: const SchedulePanel(),
                       ),
+                      const AiFloatingButton(),
                       SlideOverPanel(
                         open: ui.aiOpen,
                         side: isDesktop ? PanelSide.right : PanelSide.bottom,
