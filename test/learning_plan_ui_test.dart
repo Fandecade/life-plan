@@ -54,4 +54,20 @@ void main() {
     expect(find.byTooltip('新建计划'), findsOneWidget);
   });
 
+  testWidgets('计划列表展示已创建的计划', (WidgetTester tester) async {
+    final LearningPlan plan = LearningPlan.create(
+      title: 'UI 计划',
+      phases: <LearningPhase>[
+        LearningPhase.create(
+          title: '阶段A',
+          steps: <LearningStep>[LearningStep.create(title: '步骤A')],
+        ),
+      ],
+    );
+    await tester.runAsync(() => bootstrap.learningPlans.put(plan));
+
+    await pumpPage(tester);
+    expect(find.text('UI 计划'), findsOneWidget);
+    expect(find.textContaining('1 个阶段'), findsOneWidget);
+  });
 }

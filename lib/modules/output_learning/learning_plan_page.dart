@@ -119,11 +119,16 @@ class LearningPlanPage extends StatelessWidget {
           const SizedBox(height: 6),
           ClipRRect(
             borderRadius: BorderRadius.circular(AppRadius.pill),
-            child: LinearProgressIndicator(
-              minHeight: 6,
-              value: total == 0 ? 0 : done / total,
-              backgroundColor: palette.surfaceMuted,
-              valueColor: AlwaysStoppedAnimation<Color>(palette.accent),
+            child: Container(
+              height: 6,
+              color: palette.surfaceMuted,
+              alignment: Alignment.centerLeft,
+              child: FractionallySizedBox(
+                widthFactor: total == 0
+                    ? 0.001
+                    : (done / total).clamp(0.001, 1.0),
+                child: Container(color: palette.accent),
+              ),
             ),
           ),
         ],
