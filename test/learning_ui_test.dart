@@ -205,11 +205,13 @@ void main() {
     expect(find.text('新建学习计划'), findsOneWidget);
     await tester.tap(find.text('不绑定任务'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 300));
 
-    await tester.tap(find.widgetWithText(ListTile, plainTask.title));
+    await tester.tap(find.text(plainTask.title).last);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text(plainTask.title), findsWidgets);
 
     await tester.enterText(find.byType(TextField).first, '绑定任务学习');
     await tester.pump();

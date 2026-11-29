@@ -5,7 +5,7 @@ import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_theme.dart';
 import '../../core/database/repositories.dart';
 import '../../core/models/models.dart';
-import '../../core/utils/date_utils.dart';
+
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/app_chip.dart';
@@ -538,7 +538,7 @@ Future<LearningPlan?> openLearningPlanEditor(
       )
       .toList(growable: false);
   String? boundTaskId;
-  String boundTaskTitle = '';
+
 
   LearningScenario scenario = LearningScenario.course;
   LearningClosureMode closureMode = LearningClosureMode.full;
@@ -634,53 +634,10 @@ Future<LearningPlan?> openLearningPlanEditor(
             style: context.texts.labelSmall,
           ),
           const SizedBox(height: 6),
-          StatefulBuilder(
-            builder: (BuildContext context, StateSetter setBind) => Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: <Widget>[
-                AppChip(
-                  label: boundTaskId == null
-                      ? '不绑定任务'
-                      : '已绑定 · $boundTaskTitle',
-                  dense: true,
-                  filled: boundTaskId != null,
-                  icon: boundTaskId == null
-                      ? Icons.link_off_rounded
-                      : Icons.link_rounded,
-                  color: boundTaskId == null
-                      ? context.palette.textSecondary
-                      : context.palette.accent,
-                  onTap: () async {
-                    if (boundTaskId != null) {
-                      setBind(() {
-                        boundTaskId = null;
-                        boundTaskTitle = '';
-                      });
-                      return;
-                    }
-                    final ActionItem? task = await _pickBindTask(
-                      context,
-                      bindableTasks,
-                    );
-                    if (task == null) return;
-                    setBind(() {
-                      boundTaskId = task.id;
-                      boundTaskTitle = task.title;
-                    });
-                  },
-                ),
-                for (final ActionItem task in bindableTasks.take(6))
-                  AppChip(
-                    label: task.title,
-                    dense: true,
-                    onTap: () => setBind(() {
-                      boundTaskId = task.id;
-                      boundTaskTitle = task.title;
-                    }),
-                  ),
-              ],
-            ),
+          _BindTaskDropdown(
+            tasks: bindableTasks,
+            initialTaskId: boundTaskId,
+            onChanged: (String? taskId) => boundTaskId = taskId,
           ),
           const SizedBox(height: AppSpacing.md),
           Text('阶段与步骤（# 阶段，- 步骤；用 | 分隔字段）', style: context.texts.labelSmall),
@@ -712,42 +669,76 @@ Future<LearningPlan?> openLearningPlanEditor(
   return plan;
 }
 
-Future<ActionItem?> _pickBindTask(
-  BuildContext context,
-  List<ActionItem> tasks,
-) {
-  return showAppSheet<ActionItem>(
-    context,
-    builder: (BuildContext sheetContext) => AppSheetContent(
-      title: tasks.isEmpty ? '没有可绑定的任务' : '选择要绑定的任务',
-      heightFactor: 0.7,
-      maxWidth: 520,
-      actions: <Widget>[
-        AppGhostButton(
-          label: '取消',
-          onPressed: () => Navigator.of(sheetContext).pop(),
-        ),
-      ],
-      child: tasks.isEmpty
-          ? const EmptyState(
-              icon: Icons.inbox_outlined,
-              title: '任务池里没有未完成任务',
-              description: '可以先新建任务，再回来绑定。',
-            )
-          : Column(
-              children: <Widget>[
-                for (final ActionItem task in tasks)
-                  ListTile(
-                    title: Text(task.title),
-                    subtitle: task.scheduledDate == null
-                        ? null
-                        : Text(AppDate.monthDayLabel(task.scheduledDate!)),
-                    onTap: () => Navigator.of(sheetContext).pop(task),
-                  ),
-              ],
+/// 绑定任务下拉：空串代表「不绑定任务」。
+class _BindTaskDropdown extends StatefulWidget {
+  const _BindTaskDropdown({
+    required this.tasks,
+    required this.initialTaskId,
+    required this.onChanged,
+  });
+
+  final List<ActionItem> tasks;
+  final String? initialTaskId;
+  final ValueChanged<String?> onChanged;
+
+  @override
+  State<_BindTaskDropdown> createState() => _BindTaskDropdownState();
+}
+
+class _BindTaskDropdownState extends State<_BindTaskDropdown> {
+  static const String _none = '';
+  String _value = _none;
+
+  @override
+  void initState() {
+    super.initState();
+    _value = widget.initialTaskId ?? _none;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = context.palette;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: palette.hairline),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<String>(
+          value: _value,
+          isExpanded: true,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          dropdownColor: palette.surface,
+          icon: Icon(
+            Icons.expand_more_rounded,
+            size: 18,
+            color: palette.textSecondary,
+          ),
+          style: context.texts.bodyMedium?.copyWith(
+            color: palette.textPrimary,
+          ),
+          items: <DropdownMenuItem<String>>[
+            const DropdownMenuItem<String>(
+              value: _none,
+              child: Text('不绑定任务'),
             ),
-    ),
-  );
+            for (final ActionItem task in widget.tasks)
+              DropdownMenuItem<String>(
+                value: task.id,
+                child: Text(task.title, overflow: TextOverflow.ellipsis),
+              ),
+          ],
+          onChanged: (String? value) {
+            final String next = value ?? _none;
+            setState(() => _value = next);
+            widget.onChanged(next.isEmpty ? null : next);
+          },
+        ),
+      ),
+    );
+  }
 }
 
 List<LearningPhase> _parsePhases(String raw) {
