@@ -49,3 +49,8 @@ app.*.map.json
 
 # 本机数据备份（不入库）
 /backups/
+# 同步服务端本地环境与数据
+server/.venv/
+server/dev.db
+server/dev.db-journal
+server/.env
