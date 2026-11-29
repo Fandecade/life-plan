@@ -56,6 +56,7 @@ class LearningSession extends SyncEntity {
     this.phaseId = '',
     this.stepId = '',
     this.stepOutputsJson = '[]',
+    this.closureJson = '{}',
     this.stepsDataJson = '{}',
     this.currentStepIndex = 0,
     this.elapsedSeconds = 0,
@@ -79,6 +80,9 @@ class LearningSession extends SyncEntity {
 
   /// 每步输出记录：`[{stepId, output, blockers, link, completedAt}]`。
   final String stepOutputsJson;
+
+  /// 闭环记录：自检结果、错因、二次输出、迁移结果。
+  final String closureJson;
   final String stepsDataJson;
   final int currentStepIndex;
 
@@ -113,6 +117,7 @@ class LearningSession extends SyncEntity {
     String? phaseId,
     String? stepId,
     String? stepOutputsJson,
+    String? closureJson,
     String? stepsDataJson,
     int? currentStepIndex,
     int? elapsedSeconds,
@@ -136,6 +141,7 @@ class LearningSession extends SyncEntity {
       phaseId: phaseId ?? this.phaseId,
       stepId: stepId ?? this.stepId,
       stepOutputsJson: stepOutputsJson ?? this.stepOutputsJson,
+      closureJson: closureJson ?? this.closureJson,
       stepsDataJson: stepsDataJson ?? this.stepsDataJson,
       currentStepIndex: currentStepIndex ?? this.currentStepIndex,
       elapsedSeconds: elapsedSeconds ?? this.elapsedSeconds,
@@ -157,6 +163,7 @@ class LearningSession extends SyncEntity {
     'phaseId': phaseId,
     'stepId': stepId,
     'stepOutputsJson': stepOutputsJson,
+    'closureJson': closureJson,
     'stepsDataJson': stepsDataJson,
     'currentStepIndex': currentStepIndex,
     'elapsedSeconds': elapsedSeconds,
@@ -177,6 +184,7 @@ class LearningSession extends SyncEntity {
       phaseId: json['phaseId'] as String? ?? '',
       stepId: json['stepId'] as String? ?? '',
       stepOutputsJson: json['stepOutputsJson'] as String? ?? '[]',
+      closureJson: json['closureJson'] as String? ?? '{}',
       stepsDataJson: json['stepsDataJson'] as String? ?? '{}',
       currentStepIndex: (json['currentStepIndex'] as num?)?.toInt() ?? 0,
       elapsedSeconds: (json['elapsedSeconds'] as num?)?.toInt() ?? 0,

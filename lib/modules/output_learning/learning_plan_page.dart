@@ -7,6 +7,7 @@ import '../../core/database/repositories.dart';
 import '../../core/models/models.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_card.dart';
+import '../../core/widgets/app_chip.dart';
 import '../../core/widgets/app_sheet.dart';
 import '../../core/widgets/app_text_field.dart';
 import '../../core/widgets/state_views.dart';
@@ -113,6 +114,7 @@ class LearningPlanPage extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             '${phases.length} 个阶段 · $done/$total 步完成'
+            ' · ${plan.scenario.label} · ${plan.closureMode.label}'
             '${plan.timeBudgetMinutes == null ? '' : ' · 预算 ${plan.timeBudgetMinutes} 分钟'}',
             style: context.texts.labelSmall,
           ),
@@ -308,6 +310,24 @@ class _PlanDetailPage extends StatelessWidget {
                       color: done ? palette.textSecondary : null,
                     ),
                   ),
+                  const SizedBox(height: 3),
+                  Row(
+                    children: <Widget>[
+                      AppChip(
+                        label: step.stepType.label,
+                        dense: true,
+                        color: palette.accent,
+                      ),
+                      if (step.outputType != null) ...<Widget>[
+                        const SizedBox(width: 4),
+                        AppChip(
+                          label: step.outputType!.label,
+                          dense: true,
+                          color: palette.accent,
+                        ),
+                      ],
+                    ],
+                  ),
                   if (step.outputPrompt.trim().isNotEmpty)
                     Text(
                       step.outputPrompt,
@@ -498,6 +518,9 @@ Future<LearningPlan?> _openPlanEditor(BuildContext context) async {
         '- 读介绍 | 理解目标 | 用自己的话解释 | 能说 3 点\n',
   );
 
+  LearningScenario scenario = LearningScenario.course;
+  LearningClosureMode closureMode = LearningClosureMode.full;
+
   final LearningPlan? plan = await showAppSheet<LearningPlan>(
     context,
     builder: (BuildContext sheetContext) => AppSheetContent(
@@ -518,6 +541,8 @@ Future<LearningPlan?> _openPlanEditor(BuildContext context) async {
               basics: basics.text.trim(),
               timeBudgetMinutes: int.tryParse(budget.text.trim()),
               status: LearningPlanStatus.confirmed,
+              scenario: scenario,
+              closureMode: closureMode,
               phases: _parsePhases(outline.text),
               createdBy: 'user',
             ),
@@ -542,6 +567,43 @@ Future<LearningPlan?> _openPlanEditor(BuildContext context) async {
             dense: true,
             keyboardType: TextInputType.number,
             hintText: '时间预算（分钟，可选）',
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: <Widget>[
+              AppGhostButton(
+                label: '课程模板',
+                dense: true,
+                icon: Icons.school_outlined,
+                onPressed: () {
+                  scenario = LearningScenario.course;
+                  closureMode = LearningClosureMode.full;
+                  outline.text = _templateOutline(scenario, closureMode);
+                },
+              ),
+              AppGhostButton(
+                label: '项目模板',
+                dense: true,
+                icon: Icons.build_outlined,
+                onPressed: () {
+                  scenario = LearningScenario.project;
+                  closureMode = LearningClosureMode.full;
+                  outline.text = _templateOutline(scenario, closureMode);
+                },
+              ),
+              AppGhostButton(
+                label: '简短模板',
+                dense: true,
+                icon: Icons.bolt_outlined,
+                onPressed: () {
+                  scenario = LearningScenario.course;
+                  closureMode = LearningClosureMode.quick;
+                  outline.text = _templateOutline(scenario, closureMode);
+                },
+              ),
+            ],
           ),
           const SizedBox(height: AppSpacing.md),
           Text('阶段与步骤（# 阶段，- 步骤；用 | 分隔字段）', style: context.texts.labelSmall),
@@ -626,6 +688,61 @@ List<LearningPhase> _parsePhases(String raw) {
     phases.add(LearningPhase.create(title: '学习阶段'));
   }
   return phases;
+}
+
+String _templateOutline(LearningScenario scenario, LearningClosureMode mode) {
+  if (mode == LearningClosureMode.quick) {
+    return '# 快速闭环\n'
+        '- 白纸输出：合上资料写出核心要点 | 主动回忆 | 独立写出核心内容 | 能不看资料讲清\n'
+        '- 自检修正：标出卡壳点并回源 | 反思修正 | 写下漏洞与补法 | 能说清补了什么';
+  }
+  switch (scenario) {
+    case LearningScenario.course:
+      return '# 阶段一：课前设问\n'
+          '- 课前设问：本章要回答什么 | 带着问题学 | 写下 2-3 个问题 | 问题具体可答\n'
+          '# 阶段二：课中寻答\n'
+          '- 课中寻答：只抓骨架 | 定向找答案 | 用一句话概括 | 能回答课前问题\n'
+          '# 阶段三：课后输出与修正\n'
+          '- 白纸默写：合上资料还原框架 | 主动回忆 | 写出框架/公式/要点 | 能对照出差异\n'
+          '- 回源补漏：只补漏洞 | 反思修正 | 列出卡壳点与补法 | 能复述补了什么\n'
+          '# 阶段四：精炼与二次输出\n'
+          '- 精炼编码：类比与解释写作 | 精细化编码 | 用类比讲清概念 | 能用生活例子解释\n'
+          '- 费曼讲解：讲给小白听 | 二次输出 | 三分钟讲解录音 | 讲不通处回到上一步\n'
+          '# 阶段五：迁移\n'
+          '- 迁移测试：换新场景应用 | 迁移 | 写出新场景下的应用 | 能说明适用边界';
+    case LearningScenario.project:
+      return '# 阶段一：任务拆解\n'
+          '- 任务拆解：明确目标与边界 | 输入 | 列出输入输出与约束 | 边界清晰\n'
+          '# 阶段二：最小原型\n'
+          '- 最小原型：先跑通核心 | 项目输出 | 产出可运行的最小版本 | 能展示核心流程\n'
+          '# 阶段三：反馈与修正\n'
+          '- 运行对照：找失败点 | 修正 | 记录错误与修复 | 原型更稳定\n'
+          '# 阶段四：精炼与二次输出\n'
+          '- 精炼：写文字推导/复盘 | 精炼 | 写下原理与取舍 | 能解释为什么这样做\n'
+          '- 二次输出：代码复现或讲解 | 项目输出 | 独立复现/讲清 | 不看资料能完成\n'
+          '# 阶段五：迁移\n'
+          '- 迁移测试：换场景/变体 | 迁移 | 在新场景跑通 | 能说明改动点';
+    case LearningScenario.language:
+      return '# 阶段一：输入\n'
+          '- 精听/精读：抓语音与结构 | 输入 | 标出难点 | 能复述大意\n'
+          '# 阶段二：输出\n'
+          '- 复述：不看材料说一遍 | 二次输出 | 录音/口述 | 能连续表达\n'
+          '- 听写：回听并写 | 主动回忆 | 写出原文 | 错误可控\n'
+          '# 阶段三：修正\n'
+          '- 对照修正：标出错误 | 修正 | 记录错误类型 | 能改对\n'
+          '# 阶段四：迁移\n'
+          '- 新场景表达：换话题说 | 迁移 | 用同一结构表达 | 能自然使用';
+    case LearningScenario.humanities:
+      return '# 阶段一：抓论证\n'
+          '- 设问：作者要回答什么 | 带着问题读 | 写出核心问题 | 问题明确\n'
+          '# 阶段二：论证重建\n'
+          '- 论证重建：还原论点与理由 | 输出 | 写出论证链 | 逻辑连贯\n'
+          '# 阶段三：精炼与二次输出\n'
+          '- 类比翻译：用生活例子解释 | 精炼 | 写出类比 | 能说明对应关系\n'
+          '- 二次论证：换角度再讲 | 二次输出 | 写出反驳与回应 | 能自洽\n'
+          '# 阶段四：迁移\n'
+          '- 迁移测试：用同一框架分析新材料 | 迁移 | 写出分析 | 能说明差异';
+  }
 }
 
 Future<LearningStep?> _openStepEditor(

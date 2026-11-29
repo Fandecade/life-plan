@@ -43,11 +43,89 @@ enum LearningStepStatus {
       );
 }
 
+/// 步骤类型：课前设问 / 输入 / 输出 / 修正 / 精炼 / 迁移。
+enum LearningStepType {
+  preview('课前设问'),
+  input('输入'),
+  output('输出'),
+  fix('修正'),
+  refine('精炼'),
+  transfer('迁移');
+
+  const LearningStepType(this.label);
+
+  final String label;
+
+  static LearningStepType fromName(Object? value) =>
+      LearningStepType.values.firstWhere(
+        (LearningStepType item) => item.name == value,
+        orElse: () => LearningStepType.output,
+      );
+}
+
+/// 输出方式（仅 output 步使用）。
+enum LearningOutputType {
+  feynman('费曼讲解'),
+  blankRecall('白纸默写'),
+  selfQuiz('自己出题'),
+  analogy('类比翻译'),
+  projectOutput('项目输出'),
+  qa('问答式');
+
+  const LearningOutputType(this.label);
+
+  final String label;
+
+  static LearningOutputType? fromName(Object? value) {
+    for (final LearningOutputType item in LearningOutputType.values) {
+      if (item.name == value) return item;
+    }
+    return null;
+  }
+}
+
+/// 学习场景：决定默认步骤模板。
+enum LearningScenario {
+  course('课程/理论'),
+  project('项目/技能'),
+  language('语言'),
+  humanities('人文');
+
+  const LearningScenario(this.label);
+
+  final String label;
+
+  static LearningScenario fromName(Object? value) =>
+      LearningScenario.values.firstWhere(
+        (LearningScenario item) => item.name == value,
+        orElse: () => LearningScenario.course,
+      );
+}
+
+/// 闭环强度：简短轻闭环 / 完整全闭环。
+enum LearningClosureMode {
+  quick('简短'),
+  full('完整');
+
+  const LearningClosureMode(this.label);
+
+  final String label;
+
+  static LearningClosureMode fromName(Object? value) =>
+      LearningClosureMode.values.firstWhere(
+        (LearningClosureMode item) => item.name == value,
+        orElse: () => LearningClosureMode.quick,
+      );
+}
+
 /// 学习步骤：目标 + 具体操作 + 输出要求 + 完成标准 + 方法标签。
 class LearningStep {
   const LearningStep({
     required this.id,
     required this.title,
+    this.stepType = LearningStepType.output,
+    this.outputType,
+    this.processGoal = '',
     this.purpose = '',
     this.actions = const <String>[],
     this.outputPrompt = '',
@@ -59,6 +137,9 @@ class LearningStep {
 
   final String id;
   final String title;
+  final LearningStepType stepType;
+  final LearningOutputType? outputType;
+  final String processGoal;
   final String purpose;
   final List<String> actions;
   final String outputPrompt;
@@ -69,6 +150,9 @@ class LearningStep {
 
   factory LearningStep.create({
     required String title,
+    LearningStepType stepType = LearningStepType.output,
+    LearningOutputType? outputType,
+    String processGoal = '',
     String purpose = '',
     List<String> actions = const <String>[],
     String outputPrompt = '',
@@ -78,6 +162,9 @@ class LearningStep {
   }) => LearningStep(
     id: _uuid.v4(),
     title: title,
+    stepType: stepType,
+    outputType: outputType,
+    processGoal: processGoal,
     purpose: purpose,
     actions: actions,
     outputPrompt: outputPrompt,
@@ -88,6 +175,10 @@ class LearningStep {
 
   LearningStep copyWith({
     String? title,
+    LearningStepType? stepType,
+    LearningOutputType? outputType,
+    bool clearOutputType = false,
+    String? processGoal,
     String? purpose,
     List<String>? actions,
     String? outputPrompt,
@@ -98,6 +189,9 @@ class LearningStep {
   }) => LearningStep(
     id: id,
     title: title ?? this.title,
+    stepType: stepType ?? this.stepType,
+    outputType: clearOutputType ? null : (outputType ?? this.outputType),
+    processGoal: processGoal ?? this.processGoal,
     purpose: purpose ?? this.purpose,
     actions: actions ?? this.actions,
     outputPrompt: outputPrompt ?? this.outputPrompt,
@@ -110,6 +204,9 @@ class LearningStep {
   Map<String, dynamic> toJson() => <String, dynamic>{
     'id': id,
     'title': title,
+    'stepType': stepType.name,
+    'outputType': outputType?.name,
+    'processGoal': processGoal,
     'purpose': purpose,
     'actions': actions,
     'outputPrompt': outputPrompt,
@@ -122,6 +219,9 @@ class LearningStep {
   factory LearningStep.fromJson(Map<String, dynamic> json) => LearningStep(
     id: json['id'] as String? ?? _uuid.v4(),
     title: json['title'] as String? ?? '',
+    stepType: LearningStepType.fromName(json['stepType']),
+    outputType: LearningOutputType.fromName(json['outputType']),
+    processGoal: json['processGoal'] as String? ?? '',
     purpose: json['purpose'] as String? ?? '',
     actions:
         (json['actions'] as List<dynamic>?)?.whereType<String>().toList(
@@ -243,6 +343,8 @@ class LearningPlan extends SyncEntity {
     this.basics = '',
     this.timeBudgetMinutes,
     this.status = LearningPlanStatus.draft,
+    this.scenario = LearningScenario.course,
+    this.closureMode = LearningClosureMode.quick,
     this.version = 1,
     this.phasesJson = '[]',
     this.createdBy = 'user',
@@ -256,6 +358,8 @@ class LearningPlan extends SyncEntity {
   final String basics;
   final int? timeBudgetMinutes;
   final LearningPlanStatus status;
+  final LearningScenario scenario;
+  final LearningClosureMode closureMode;
   final int version;
   final String phasesJson;
 
@@ -271,6 +375,8 @@ class LearningPlan extends SyncEntity {
     String basics = '',
     int? timeBudgetMinutes,
     LearningPlanStatus status = LearningPlanStatus.draft,
+    LearningScenario scenario = LearningScenario.course,
+    LearningClosureMode closureMode = LearningClosureMode.quick,
     List<LearningPhase> phases = const <LearningPhase>[],
     String createdBy = 'user',
   }) {
@@ -285,6 +391,8 @@ class LearningPlan extends SyncEntity {
       basics: basics,
       timeBudgetMinutes: timeBudgetMinutes,
       status: status,
+      scenario: scenario,
+      closureMode: closureMode,
       phasesJson: LearningPhase.encodeList(phases),
       createdBy: createdBy,
     );
@@ -296,6 +404,8 @@ class LearningPlan extends SyncEntity {
     String? basics,
     int? timeBudgetMinutes,
     LearningPlanStatus? status,
+    LearningScenario? scenario,
+    LearningClosureMode? closureMode,
     int? version,
     List<LearningPhase>? phases,
     String? phasesJson,
@@ -314,6 +424,8 @@ class LearningPlan extends SyncEntity {
     basics: basics ?? this.basics,
     timeBudgetMinutes: timeBudgetMinutes ?? this.timeBudgetMinutes,
     status: status ?? this.status,
+    scenario: scenario ?? this.scenario,
+    closureMode: closureMode ?? this.closureMode,
     version: version ?? this.version,
     phasesJson:
         phasesJson ??
@@ -332,6 +444,8 @@ class LearningPlan extends SyncEntity {
     'basics': basics,
     'timeBudgetMinutes': timeBudgetMinutes,
     'status': status.name,
+    'scenario': scenario.name,
+    'closureMode': closureMode.name,
     'version': version,
     'phasesJson': phasesJson,
     'createdBy': createdBy,
@@ -347,6 +461,8 @@ class LearningPlan extends SyncEntity {
     basics: json['basics'] as String? ?? '',
     timeBudgetMinutes: (json['timeBudgetMinutes'] as num?)?.toInt(),
     status: LearningPlanStatus.fromName(json['status']),
+    scenario: LearningScenario.fromName(json['scenario']),
+    closureMode: LearningClosureMode.fromName(json['closureMode']),
     version: (json['version'] as num?)?.toInt() ?? 1,
     phasesJson: json['phasesJson'] as String? ?? '[]',
     createdBy: json['createdBy'] as String? ?? 'user',

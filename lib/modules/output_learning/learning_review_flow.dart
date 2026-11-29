@@ -39,19 +39,21 @@ class _LearningReviewFlowState extends State<LearningReviewFlow> {
   bool _mastered = false;
   bool _canPromote = false;
 
-  LearningType get _type => widget.session?.learningType ?? LearningType.declarative;
+  LearningType get _type =>
+      widget.session?.learningType ?? LearningType.declarative;
 
-  LearningDraft get _draft => LearningDraft.decode(
-        widget.session?.stepsDataJson ?? '{}',
-        _type,
-      );
+  LearningDraft get _draft =>
+      LearningDraft.decode(widget.session?.stepsDataJson ?? '{}', _type);
 
   Future<void> _submit(ReviewOutcome outcome) async {
     if (_busy) return;
     setState(() => _busy = true);
-    final LearningReviewRepository repo =
-        context.read<LearningReviewRepository>();
-    final LearningReview next = await repo.completeReview(widget.review, outcome);
+    final LearningReviewRepository repo = context
+        .read<LearningReviewRepository>();
+    final LearningReview next = await repo.completeReview(
+      widget.review,
+      outcome,
+    );
     if (!mounted) return;
 
     final List<LearningReview> all = repo.forActionItem(widget.task.id);
@@ -86,8 +88,8 @@ class _LearningReviewFlowState extends State<LearningReviewFlow> {
   /// 转为已掌握：清理未完成的复习节点与对应复习时间块，避免继续提醒。
   Future<void> _completeTask() async {
     final ActionItemRepository actions = context.read<ActionItemRepository>();
-    final LearningReviewRepository reviews =
-        context.read<LearningReviewRepository>();
+    final LearningReviewRepository reviews = context
+        .read<LearningReviewRepository>();
     final TimeBlockRepository blocks = context.read<TimeBlockRepository>();
     await actions.setStatus(widget.task.id, ActionItemStatus.completed);
     for (final LearningReview review in reviews.forActionItem(widget.task.id)) {
@@ -102,13 +104,17 @@ class _LearningReviewFlowState extends State<LearningReviewFlow> {
 
   Future<void> _scheduleToTimeBox() async {
     final DateTime tomorrow = DateTime.now().add(const Duration(days: 1));
-    final DateTime start =
-        DateTime(tomorrow.year, tomorrow.month, tomorrow.day, 20);
+    final DateTime start = DateTime(
+      tomorrow.year,
+      tomorrow.month,
+      tomorrow.day,
+      20,
+    );
     await context.read<TimeBlockRepository>().schedule(
-          title: '间隔复习 · ${widget.task.title}',
-          startAt: start,
-          durationMinutes: 30,
-        );
+      title: '间隔复习 · ${widget.task.title}',
+      startAt: start,
+      durationMinutes: 30,
+    );
     if (!mounted) return;
     _toast('已加入 ${AppDate.friendlyDay(start)} 20:00 的时间盒');
   }
@@ -172,7 +178,9 @@ class _LearningReviewFlowState extends State<LearningReviewFlow> {
                 constraints: const BoxConstraints(maxWidth: 680),
                 child: _next != null
                     ? _doneView(context, tone)
-                    : (_revealed ? _checkView(context, tone) : _recallView(context, tone)),
+                    : (_revealed
+                          ? _checkView(context, tone)
+                          : _recallView(context, tone)),
               ),
             ),
           ),
@@ -196,7 +204,9 @@ class _LearningReviewFlowState extends State<LearningReviewFlow> {
         const SizedBox(height: AppSpacing.sm),
         Text(
           '先闭卷回忆：在脑中或白纸上复述核心内容，暂时不要看之前的记录。',
-          style: context.texts.bodyMedium?.copyWith(color: palette.textSecondary),
+          style: context.texts.bodyMedium?.copyWith(
+            color: palette.textSecondary,
+          ),
         ),
         const SizedBox(height: AppSpacing.xl),
         Container(
@@ -253,7 +263,9 @@ class _LearningReviewFlowState extends State<LearningReviewFlow> {
             decoration: BoxDecoration(
               color: palette.warning.withValues(alpha: 0.08),
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: palette.warning.withValues(alpha: 0.35)),
+              border: Border.all(
+                color: palette.warning.withValues(alpha: 0.35),
+              ),
             ),
             child: Text(draft.blocker, style: context.texts.bodyMedium),
           ),
@@ -272,7 +284,10 @@ class _LearningReviewFlowState extends State<LearningReviewFlow> {
                     style: context.texts.labelMedium?.copyWith(color: tone),
                   ),
                   const SizedBox(height: 2),
-                  Text(draft.fullSteps[index].text, style: context.texts.bodyMedium),
+                  Text(
+                    draft.fullSteps[index].text,
+                    style: context.texts.bodyMedium,
+                  ),
                 ],
               ),
             ),
@@ -349,14 +364,16 @@ class _LearningReviewFlowState extends State<LearningReviewFlow> {
               if (_mastered)
                 Text(
                   '已完成核心复习节点，掌握状态已落定。',
-                  style: context.texts.bodyMedium
-                      ?.copyWith(color: palette.textSecondary),
+                  style: context.texts.bodyMedium?.copyWith(
+                    color: palette.textSecondary,
+                  ),
                 )
               else
                 Text(
                   '下次复习：${AppDate.monthDayLabel(next.dueDate)} · 间隔 ${next.intervalDays} 天',
-                  style: context.texts.bodyMedium
-                      ?.copyWith(color: palette.textSecondary),
+                  style: context.texts.bodyMedium?.copyWith(
+                    color: palette.textSecondary,
+                  ),
                 ),
             ],
           ),
@@ -393,14 +410,9 @@ class _LearningReviewFlowState extends State<LearningReviewFlow> {
             dense: true,
             color: tone,
           ),
+        if (_canPromote) const SizedBox(height: 6),
         if (_canPromote)
-          const SizedBox(height: 6),
-        if (_canPromote)
-          AppChip(
-            label: '连续两次顺畅，可提前通关',
-            dense: true,
-            color: palette.success,
-          ),
+          AppChip(label: '连续两次顺畅，可提前通关', dense: true, color: palette.success),
       ],
     );
   }

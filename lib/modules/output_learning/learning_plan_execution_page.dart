@@ -9,6 +9,8 @@ import '../../core/database/repositories.dart';
 import '../../core/models/models.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_card.dart';
+import '../../core/widgets/app_chip.dart';
+import '../../core/widgets/app_sheet.dart';
 import '../../core/widgets/app_text_field.dart';
 import '../../core/widgets/state_views.dart';
 
@@ -133,6 +135,31 @@ class _LearningPlanExecutionPageState extends State<LearningPlanExecutionPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(current.title, style: context.texts.titleLarge),
+                const SizedBox(height: 6),
+                Row(
+                  children: <Widget>[
+                    AppChip(
+                      label: current.stepType.label,
+                      dense: true,
+                      color: palette.accent,
+                    ),
+                    if (current.outputType != null) ...<Widget>[
+                      const SizedBox(width: 6),
+                      AppChip(
+                        label: current.outputType!.label,
+                        dense: true,
+                        color: palette.accent,
+                      ),
+                    ],
+                  ],
+                ),
+                if (current.processGoal.trim().isNotEmpty) ...<Widget>[
+                  const SizedBox(height: 4),
+                  Text(
+                    '过程目标：${current.processGoal}',
+                    style: context.texts.labelSmall,
+                  ),
+                ],
                 if (current.purpose.trim().isNotEmpty) ...<Widget>[
                   const SizedBox(height: 6),
                   Text(current.purpose, style: context.texts.bodyMedium),
@@ -309,6 +336,12 @@ class _LearningPlanExecutionPageState extends State<LearningPlanExecutionPage> {
       (LearningStep item) => item.status != LearningStepStatus.done,
     );
     final bool phaseDone = next == null;
+    _SelfCheckResult? closure;
+    if (allDone) {
+      closure = await _showSelfCheck();
+      if (closure == null) return;
+    }
+    final bool finishSession = allDone ? closure?.result == 'pass' : phaseDone;
     final LearningDraft updatedDraft = _draftWithOutputs(
       session,
       phase,
@@ -320,25 +353,152 @@ class _LearningPlanExecutionPageState extends State<LearningPlanExecutionPage> {
       stepId: next?.id ?? step.id,
       stepOutputsJson: jsonEncode(outputs),
       stepsDataJson: updatedDraft.encode(),
-      isFinished: phaseDone,
-      completedAt: phaseDone ? DateTime.now() : null,
-      clearCompletedAt: !phaseDone,
+      closureJson: closure == null
+          ? session.closureJson
+          : jsonEncode(closure.toJson()),
+      isFinished: finishSession,
+      completedAt: finishSession ? DateTime.now() : null,
+      clearCompletedAt: !finishSession,
     );
     await context.read<LearningSessionRepository>().put(nextSession);
     await context.read<LearningPlanRepository>().put(
       plan.copyWith(
         phases: phases,
-        status: allDone
+        status: allDone && finishSession
             ? LearningPlanStatus.completed
             : LearningPlanStatus.inProgress,
       ),
     );
     if (!mounted) return;
+    if (allDone && !finishSession) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('已记录自检结果，可稍后重试'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      setState(() => _stepId = null);
+      return;
+    }
+    if (allDone && finishSession) {
+      await _createReviews(nextSession.id, nextSession.actionItemId);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('已完成，已生成 1/3/7/15/30 天复习提醒'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
     if (phaseDone) {
       Navigator.of(context).pop();
       return;
     }
     setState(() => _stepId = null);
+  }
+
+  Future<void> _createReviews(String sessionId, String actionItemId) async {
+    final LearningReviewRepository reviews = context
+        .read<LearningReviewRepository>();
+    final DateTime now = DateTime.now();
+    for (final int days in <int>[1, 3, 7, 15, 30]) {
+      await reviews.put(
+        LearningReview.create(
+          sessionId: sessionId,
+          actionItemId: actionItemId,
+          dueDate: now.add(Duration(days: days)),
+          intervalDays: days,
+        ),
+      );
+    }
+  }
+
+  Future<_SelfCheckResult?> _showSelfCheck() {
+    String result = 'pass';
+    String errorType = '';
+    return showAppSheet<_SelfCheckResult>(
+      context,
+      builder: (BuildContext sheetContext) => StatefulBuilder(
+        builder: (BuildContext context, StateSetter setLocal) {
+          Widget chip(String label, bool selected, VoidCallback onTap) {
+            return Padding(
+              padding: const EdgeInsets.only(right: 6, bottom: 6),
+              child: AppChip(
+                label: label,
+                dense: true,
+                filled: selected,
+                color: sheetContext.palette.accent,
+                onTap: onTap,
+              ),
+            );
+          }
+
+          return AppSheetContent(
+            title: '闭环自检',
+            heightFactor: 0.72,
+            maxWidth: 560,
+            actions: <Widget>[
+              AppGhostButton(
+                label: '取消',
+                onPressed: () => Navigator.of(sheetContext).pop(),
+              ),
+              AppPrimaryButton(
+                label: '保存自检',
+                onPressed: () => Navigator.of(
+                  sheetContext,
+                ).pop(_SelfCheckResult(result: result, errorType: errorType)),
+              ),
+            ],
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text('这次输出是否能独立讲清 / 复现？', style: context.texts.titleMedium),
+                const SizedBox(height: 8),
+                Wrap(
+                  children: <Widget>[
+                    chip('通过', result == 'pass', () {
+                      setLocal(() => result = 'pass');
+                    }),
+                    chip('卡住', result == 'blocked', () {
+                      setLocal(() => result = 'blocked');
+                    }),
+                    chip('暂未完成', result == 'later', () {
+                      setLocal(() => result = 'later');
+                    }),
+                  ],
+                ),
+                if (result != 'pass') ...<Widget>[
+                  const SizedBox(height: 10),
+                  Text('错因（可选）', style: context.texts.labelSmall),
+                  const SizedBox(height: 4),
+                  Wrap(
+                    children: <Widget>[
+                      for (final String item in <String>['概念不清', '粗心', '逻辑断层'])
+                        chip(item, errorType == item, () {
+                          setLocal(
+                            () => errorType = errorType == item ? '' : item,
+                          );
+                        }),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '建议：记录「问题 / 我的输出 / 标准理解 + 错因」，回源补漏后再做一次输出。',
+                    style: context.texts.labelSmall,
+                  ),
+                ] else ...<Widget>[
+                  const SizedBox(height: 10),
+                  Text(
+                    '通过后生成 1/3/7/15/30 天复习提醒（仅提醒，不存题目/答案）。',
+                    style: context.texts.labelSmall,
+                  ),
+                ],
+              ],
+            ),
+          );
+        },
+      ),
+    );
   }
 
   LearningDraft _draftWithOutputs(
@@ -370,6 +530,18 @@ class _LearningPlanExecutionPageState extends State<LearningPlanExecutionPage> {
           .toList(growable: false),
     );
   }
+}
+
+class _SelfCheckResult {
+  const _SelfCheckResult({required this.result, required this.errorType});
+
+  final String result;
+  final String errorType;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'result': result,
+    'errorType': errorType,
+  };
 }
 
 extension _FirstOrNull<T> on Iterable<T> {

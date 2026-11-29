@@ -24,16 +24,18 @@ class LearningDetailSlot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = context.palette;
-    final LearningSessionRepository sessions =
-        context.watch<LearningSessionRepository>();
-    final LearningReviewRepository reviews =
-        context.watch<LearningReviewRepository>();
+    final LearningSessionRepository sessions = context
+        .watch<LearningSessionRepository>();
+    final LearningReviewRepository reviews = context
+        .watch<LearningReviewRepository>();
     final UiController ui = context.watch<UiController>();
 
     final LearningSession? draftSession = sessions.inProgressFor(task.id);
     final int finishedCount = sessions.all
-        .where((LearningSession session) =>
-            session.actionItemId == task.id && session.isFinished)
+        .where(
+          (LearningSession session) =>
+              session.actionItemId == task.id && session.isFinished,
+        )
         .length;
     final int pendingReviews = reviews
         .forActionItem(task.id)
@@ -53,7 +55,10 @@ class LearningDetailSlot extends StatelessWidget {
 
     final LearningDraft? draft = draftSession == null
         ? null
-        : LearningDraft.decode(draftSession.stepsDataJson, draftSession.learningType);
+        : LearningDraft.decode(
+            draftSession.stepsDataJson,
+            draftSession.learningType,
+          );
 
     final List<LearningReview> taskReviews = reviews.forActionItem(task.id);
     final bool canPromote =
@@ -72,13 +77,15 @@ class LearningDetailSlot extends StatelessWidget {
       status = '尚未开始';
     }
 
-    final List<LearningReview> pendingList = taskReviews
-        .where((LearningReview review) => !review.isDone)
-        .toList()
-      ..sort((LearningReview a, LearningReview b) =>
-          a.dueDate.compareTo(b.dueDate));
-    final LearningReview? nextReview =
-        pendingList.isEmpty ? null : pendingList.first;
+    final List<LearningReview> pendingList =
+        taskReviews.where((LearningReview review) => !review.isDone).toList()
+          ..sort(
+            (LearningReview a, LearningReview b) =>
+                a.dueDate.compareTo(b.dueDate),
+          );
+    final LearningReview? nextReview = pendingList.isEmpty
+        ? null
+        : pendingList.first;
     final String? reviewHint = nextReview == null
         ? null
         : '下次复习：${AppDate.monthDayLabel(nextReview.dueDate)} · D${nextReview.intervalDays}';
@@ -151,7 +158,8 @@ class LearningDetailSlot extends StatelessWidget {
           if (draft != null) ...<Widget>[
             const SizedBox(height: AppSpacing.sm),
             ProgressHairline(
-              value: draft.filledStepCount /
+              value:
+                  draft.filledStepCount /
                   (draft.fullSteps.isEmpty ? 1 : draft.fullSteps.length),
               height: 2,
               color: tone,
