@@ -69,6 +69,7 @@ class ActionItem extends SyncEntity {
     this.parentId,
     this.projectId,
     this.note = '',
+    this.source = 'manual',
     this.executionMode = ExecutionMode.standard,
     this.estimatedMinutes,
     this.status = ActionItemStatus.inbox,
@@ -91,6 +92,9 @@ class ActionItem extends SyncEntity {
   final String? projectId;
   final String title;
   final String note;
+
+  /// 任务来源：manual / review（复盘行动）/ ai 等，用于跨模块标记。
+  final String source;
   final ExecutionMode executionMode;
   final int? estimatedMinutes;
   final ActionItemStatus status;
@@ -124,6 +128,7 @@ class ActionItem extends SyncEntity {
     String? parentId,
     String? projectId,
     String note = '',
+    String source = 'manual',
     ExecutionMode executionMode = ExecutionMode.standard,
     int? estimatedMinutes,
     ActionItemStatus status = ActionItemStatus.inbox,
@@ -142,6 +147,7 @@ class ActionItem extends SyncEntity {
       parentId: parentId,
       projectId: projectId,
       note: note,
+      source: source,
       executionMode: executionMode,
       estimatedMinutes: estimatedMinutes,
       status: status,
@@ -161,6 +167,7 @@ class ActionItem extends SyncEntity {
     bool clearProject = false,
     String? title,
     String? note,
+    String? source,
     ExecutionMode? executionMode,
     int? estimatedMinutes,
     bool clearEstimatedMinutes = false,
@@ -192,6 +199,7 @@ class ActionItem extends SyncEntity {
       parentId: clearParent ? null : (parentId ?? this.parentId),
       projectId: clearProject ? null : (projectId ?? this.projectId),
       note: note ?? this.note,
+      source: source ?? this.source,
       executionMode: executionMode ?? this.executionMode,
       estimatedMinutes: clearEstimatedMinutes
           ? null
@@ -220,6 +228,7 @@ class ActionItem extends SyncEntity {
     'projectId': projectId,
     'title': title,
     'note': note,
+    'source': source,
     'executionMode': executionMode.name,
     'estimatedMinutes': estimatedMinutes,
     'status': status.name,
@@ -243,6 +252,7 @@ class ActionItem extends SyncEntity {
       parentId: json['parentId'] as String?,
       projectId: json['projectId'] as String?,
       note: json['note'] as String? ?? '',
+      source: json['source'] as String? ?? 'manual',
       executionMode: ExecutionMode.fromName(json['executionMode']),
       estimatedMinutes: (json['estimatedMinutes'] as num?)?.toInt(),
       status: ActionItemStatus.fromName(json['status']),

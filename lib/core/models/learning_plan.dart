@@ -349,6 +349,7 @@ class LearningPlan extends SyncEntity {
     this.version = 1,
     this.phasesJson = '[]',
     this.createdBy = 'user',
+    this.insightIdsJson = '[]',
     super.deletedAt,
     super.syncStatus,
   });
@@ -370,6 +371,21 @@ class LearningPlan extends SyncEntity {
   /// ai / user
   final String createdBy;
 
+  /// 引用的规律卡 id（JSON 数组字符串）。
+  final String insightIdsJson;
+
+  List<String> get insightIds {
+    try {
+      final Object? value = jsonDecode(insightIdsJson);
+      if (value is List) {
+        return value.whereType<String>().toList(growable: false);
+      }
+    } catch (_) {
+      // 坏数据按未引用处理。
+    }
+    return const <String>[];
+  }
+
   List<LearningPhase> get phases => LearningPhase.decodeList(phasesJson);
 
   factory LearningPlan.create({
@@ -384,6 +400,7 @@ class LearningPlan extends SyncEntity {
     LearningClosureMode closureMode = LearningClosureMode.quick,
     List<LearningPhase> phases = const <LearningPhase>[],
     String createdBy = 'user',
+    String insightIdsJson = '[]',
   }) {
     final DateTime now = DateTime.now();
     return LearningPlan(
@@ -401,6 +418,7 @@ class LearningPlan extends SyncEntity {
       closureMode: closureMode,
       phasesJson: LearningPhase.encodeList(phases),
       createdBy: createdBy,
+      insightIdsJson: insightIdsJson,
     );
   }
 
@@ -420,6 +438,7 @@ class LearningPlan extends SyncEntity {
     List<LearningPhase>? phases,
     String? phasesJson,
     String? createdBy,
+    String? insightIdsJson,
     DateTime? updatedAt,
     DateTime? deletedAt,
     bool clearDeletedAt = false,
@@ -444,6 +463,7 @@ class LearningPlan extends SyncEntity {
         phasesJson ??
         (phases == null ? this.phasesJson : LearningPhase.encodeList(phases)),
     createdBy: createdBy ?? this.createdBy,
+    insightIdsJson: insightIdsJson ?? this.insightIdsJson,
     deletedAt: clearDeletedAt ? null : (deletedAt ?? this.deletedAt),
     syncStatus: syncStatus ?? this.syncStatus,
   );
@@ -463,6 +483,7 @@ class LearningPlan extends SyncEntity {
     'version': version,
     'phasesJson': phasesJson,
     'createdBy': createdBy,
+    'insightIdsJson': insightIdsJson,
   };
 
   factory LearningPlan.fromJson(Map<String, dynamic> json) => LearningPlan(
@@ -481,6 +502,7 @@ class LearningPlan extends SyncEntity {
     version: (json['version'] as num?)?.toInt() ?? 1,
     phasesJson: json['phasesJson'] as String? ?? '[]',
     createdBy: json['createdBy'] as String? ?? 'user',
+    insightIdsJson: json['insightIdsJson'] as String? ?? '[]',
     deletedAt: parseNullableDate(json['deletedAt']),
     syncStatus: SyncStatus.fromName(json['syncStatus']),
   );

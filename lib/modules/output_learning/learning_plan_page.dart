@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -164,6 +166,11 @@ class _PlanDetailPage extends StatelessWidget {
       );
     }
 
+    final InsightRepository insightRepo = context.watch<InsightRepository>();
+    final List<Insight> planInsights = <Insight>[
+      for (final String id in plan.insightIds)
+        if (insightRepo.byId(id) != null) insightRepo.byId(id)!,
+    ];
     final ActionItem? boundTask = (plan.taskId ?? '').isEmpty
         ? null
         : context.watch<ActionItemRepository>().byId(plan.taskId!);
@@ -200,6 +207,19 @@ class _PlanDetailPage extends StatelessWidget {
                 ),
               ],
             ),
+            const SizedBox(height: AppSpacing.md),
+          ],
+          if (planInsights.isNotEmpty) ...<Widget>[
+            Text('引用的规律', style: context.texts.labelSmall),
+            const SizedBox(height: 4),
+            for (final Insight insight in planInsights)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text(
+                  '· ${insight.sentence}',
+                  style: context.texts.bodySmall,
+                ),
+              ),
             const SizedBox(height: AppSpacing.md),
           ],
           if (plan.goal.trim().isNotEmpty)
@@ -564,6 +584,12 @@ Future<LearningPlan?> openLearningPlanEditor(
             item.status != ActionItemStatus.consolidating,
       )
       .toList(growable: false);
+  final List<Insight> bindableInsights = context
+      .read<InsightRepository>()
+      .all
+      .toList(growable: false);
+  final Set<String> insightIds = <String>{};
+
   String? boundTaskId;
 
 
@@ -587,6 +613,7 @@ Future<LearningPlan?> openLearningPlanEditor(
             LearningPlan.create(
               title: title.text.trim().isEmpty ? '未命名学习计划' : title.text.trim(),
               taskId: boundTaskId,
+              insightIdsJson: jsonEncode(insightIds.toList()),
               goal: goal.text.trim(),
               basics: basics.text.trim(),
               timeBudgetMinutes: int.tryParse(budget.text.trim()),
@@ -666,6 +693,42 @@ Future<LearningPlan?> openLearningPlanEditor(
             initialTaskId: boundTaskId,
             onChanged: (String? taskId) => boundTaskId = taskId,
           ),
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            '引用规律卡（可选；执行页会提醒你遵循）',
+            style: context.texts.labelSmall,
+          ),
+          const SizedBox(height: 6),
+          if (bindableInsights.isEmpty)
+            Text(
+              '还没有规律卡：在「及时复盘 → 周复盘」写一条规律即可生成。',
+              style: context.texts.labelSmall,
+            )
+          else
+            StatefulBuilder(
+              builder: (BuildContext context, StateSetter setInsight) => Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: <Widget>[
+                  for (final Insight insight in bindableInsights)
+                    AppChip(
+                      label: insight.sentence.length > 18
+                          ? '${insight.sentence.substring(0, 18)}…'
+                          : insight.sentence,
+                      dense: true,
+                      filled: insightIds.contains(insight.id),
+                      color: insightIds.contains(insight.id)
+                          ? context.palette.accent
+                          : null,
+                      onTap: () => setInsight(() {
+                        if (!insightIds.remove(insight.id)) {
+                          insightIds.add(insight.id);
+                        }
+                      }),
+                    ),
+                ],
+              ),
+            ),
           const SizedBox(height: AppSpacing.md),
           Text('阶段与步骤（# 阶段，- 步骤；用 | 分隔字段）', style: context.texts.labelSmall),
           const SizedBox(height: 4),

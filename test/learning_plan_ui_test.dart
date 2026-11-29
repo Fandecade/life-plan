@@ -38,6 +38,9 @@ void main() {
           ChangeNotifierProvider<LearningSessionRepository>.value(
             value: bootstrap.learningSessions,
           ),
+          ChangeNotifierProvider<InsightRepository>.value(
+            value: bootstrap.insights,
+          ),
         ],
         child: MaterialApp(
           theme: AppTheme.refreshLight(AppAccentTheme.sage),

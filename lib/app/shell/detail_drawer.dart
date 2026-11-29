@@ -254,6 +254,23 @@ class _ActionItemDetailDrawerState extends State<ActionItemDetailDrawer> {
                   ],
                 ),
               ),
+              if (item.projectId != null &&
+                  projects.any((Project p) => p.id == item.projectId))
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                  child: Text(
+                    _projectStageLabel(projects, item.projectId!),
+                    style: context.texts.labelSmall,
+                  ),
+                ),
+              if (item.source == 'review')
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                  child: Text(
+                    '来源：复盘行动',
+                    style: context.texts.labelSmall,
+                  ),
+                ),
               _section(context, '时间盒', _scheduleCard(context, item, block)),
               _section(context, '截止日', _dueDateCard(context, item)),
               _section(
@@ -365,6 +382,18 @@ class _ActionItemDetailDrawerState extends State<ActionItemDetailDrawer> {
         ],
       ),
     );
+  }
+
+  /// 任务所属项目的阶段进度（含「已全部完成」提示）。
+  String _projectStageLabel(List<Project> projects, String projectId) {
+    for (final Project project in projects) {
+      if (project.id != projectId) continue;
+      if (project.stages.isEmpty) return '项目阶段：未设置';
+      final bool all = project.doneStages == project.stages.length;
+      return '项目阶段：${project.doneStages}/${project.stages.length}'
+          '${all ? '（已全部完成）' : ''}';
+    }
+    return '';
   }
 
   Widget _section(BuildContext context, String title, Widget child) {

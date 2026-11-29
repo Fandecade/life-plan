@@ -454,6 +454,44 @@ class ReviewService {
     return result.take(6).toList(growable: false);
   }
 
+  /// 本期学习自检分布：通过/卡住/暂未 + 错因计数。
+  Map<String, int> closureAudit(ReviewWindow window) {
+    final Map<String, int> counts = <String, int>{};
+    for (final LearningSession session in sessions.all) {
+      final DateTime at = session.completedAt ?? session.updatedAt;
+      if (at.isBefore(window.start) || !at.isBefore(window.end)) continue;
+      Map<String, dynamic> closure = const <String, dynamic>{};
+      try {
+        final Object? json = jsonDecode(session.closureJson);
+        if (json is Map) closure = json.cast<String, dynamic>();
+      } catch (_) {
+        continue;
+      }
+      final String result = '${closure['result'] ?? ''}'.trim();
+      if (result.isEmpty) continue;
+      counts['学习 · $result'] = (counts['学习 · $result'] ?? 0) + 1;
+      final String errorType = '${closure['errorType'] ?? ''}'.trim();
+      if (errorType.isNotEmpty) {
+        counts['错因 · $errorType'] = (counts['错因 · $errorType'] ?? 0) + 1;
+      }
+    }
+    return counts;
+  }
+
+  /// 本期习惯「没做到」原因分布（prompt / ability / motivation）。
+  Map<String, int> habitMissAudit(ReviewWindow window) {
+    final Map<String, int> counts = <String, int>{};
+    for (final HabitLog log in habitLogs.all) {
+      if (log.isCompleted) continue;
+      final DateTime at = log.createdAt;
+      if (at.isBefore(window.start) || !at.isBefore(window.end)) continue;
+      final String reason = log.adjustmentNote.trim();
+      if (reason.isEmpty) continue;
+      counts['习惯 · $reason'] = (counts['习惯 · $reason'] ?? 0) + 1;
+    }
+    return counts;
+  }
+
   /// 汇总当前周期客观数据。
   ReviewSnapshot snapshot(ReviewWindow window) {
     final List<TimeBlock> windowBlocks = blocks.all

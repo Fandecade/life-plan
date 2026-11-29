@@ -395,6 +395,53 @@ class _ReviewPageState extends State<ReviewPage> {
     );
   }
 
+  /// 月复盘排障分布：学习自检结果 + 习惯未做到原因。
+  Widget _troubleshootCard(
+    BuildContext context,
+    AppPalette palette,
+    Map<String, int> items,
+  ) {
+    if (items.isEmpty) return const SizedBox.shrink();
+    final List<MapEntry<String, int>> rows = items.entries.toList()
+      ..sort(
+        (MapEntry<String, int> a, MapEntry<String, int> b) =>
+            b.value.compareTo(a.value),
+      );
+    return Container(
+      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+      padding: const EdgeInsets.all(AppSpacing.sm + 2),
+      decoration: BoxDecoration(
+        color: palette.surfaceMuted.withValues(alpha: 0.4),
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        border: Border.all(color: palette.hairline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text('排障分布（自动）', style: context.texts.titleSmall),
+          const SizedBox(height: 6),
+          for (final MapEntry<String, int> row in rows)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      row.key,
+                      style: context.texts.bodySmall,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  Text('${row.value} 次', style: context.texts.labelSmall),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   /// 上次行动检查：完成打勾；未完成可继续 / 改小 / 放弃。
   Widget _lastActionsCard(BuildContext context, AppPalette palette) {
     final ActionItemRepository actions = context.watch<ActionItemRepository>();
@@ -528,6 +575,7 @@ class _ReviewPageState extends State<ReviewPage> {
           title: text,
           dueDate: draft.due,
           note: '复盘行动',
+          source: 'review',
         );
         draft.taskId = task.id;
         created++;
@@ -1867,6 +1915,15 @@ class _ReviewPageState extends State<ReviewPage> {
               context,
               palette,
               context.read<ReviewService>().timeAudit(_window),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            _troubleshootCard(
+              context,
+              palette,
+              <String, int>{
+                ...context.read<ReviewService>().closureAudit(_window),
+                ...context.read<ReviewService>().habitMissAudit(_window),
+              },
             ),
             const SizedBox(height: AppSpacing.sm),
           ],
