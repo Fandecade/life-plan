@@ -15,6 +15,7 @@ import '../core/plugin/core_modules.dart';
 import '../core/plugin/module_registry.dart';
 import '../core/services/dashboard_service.dart';
 import '../core/services/habit_service.dart';
+import '../core/services/learning_legacy_migration.dart';
 import '../core/services/notification_service.dart';
 import '../core/services/reminder_service.dart';
 import '../core/services/reminder_settings.dart';
@@ -249,6 +250,13 @@ class AppBootstrap {
       capabilities: capabilities,
       actions: actions,
       timeBlocks: timeBlocks,
+    );
+
+    await LearningLegacyMigration.run(
+      sessions: learningSessions,
+      plans: learningPlans,
+      actions: actions,
+      settings: db.settings,
     );
 
     return AppBootstrap._(
