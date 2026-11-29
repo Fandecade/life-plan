@@ -115,8 +115,8 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
                     ),
                 ],
               ),
-      ),
-    );
+            ),
+      );
     if (action == null || !mounted) return;
     if (action == '__new__') {
       await settings.createConversation();
@@ -134,6 +134,12 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
     final AiSettingsController settings = context.watch<AiSettingsController>();
     final AiAssistantService service = context.watch<AiAssistantService>();
     final AppPalette palette = context.palette;
+    final int sessionTokens = settings.messages
+        .where((AiMessage message) => message.role == 'assistant')
+        .fold<int>(
+          0,
+          (int sum, AiMessage message) => sum + message.totalTokens,
+        );
 
     if (!settings.isConfigured) {
       return Padding(
@@ -175,6 +181,15 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
                   style: context.texts.titleSmall,
                 ),
               ),
+              if (sessionTokens > 0) ...<Widget>[
+                Text(
+                  'Σ$sessionTokens tokens',
+                  style: context.texts.labelSmall?.copyWith(
+                    color: palette.textTertiary,
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
               AppGhostButton(
                 label: '会话',
                 dense: true,
