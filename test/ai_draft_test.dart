@@ -388,19 +388,19 @@ void main() {
     expect(result.created, 1);
     expect(result.errors, isEmpty);
 
-    final LearningSession session = bootstrap.learningSessions.inProgress
-        .firstWhere((LearningSession item) => item.title == '自定义学习测试');
-    final LearningDraft draft = LearningDraft.decode(
-      session.stepsDataJson,
-      session.learningType,
+    final LearningPlan plan = bootstrap.learningPlans.all.firstWhere(
+      (LearningPlan item) => item.title == '自定义学习测试',
     );
-    expect(draft.customTitles, <String>['设问', '独立输出', '校验']);
-    expect(draft.fullSteps.length, 3);
-    expect(draft.fullSteps.first.text, '我已知什么？');
-    expect(draft.titleAt(1), '独立输出');
+    expect(plan.phases.length, 1);
+    final List<LearningStep> steps = plan.phases.first.steps;
+    expect(steps.length, 3);
+    expect(steps.first.title, '设问');
+    expect(steps.first.outputPrompt, '我已知什么？');
+    expect(steps[1].title, '独立输出');
+    expect(plan.status, LearningPlanStatus.confirmed);
 
     await applier.undoLast();
-    expect(bootstrap.learningSessions.byId(session.id), isNull);
+    expect(bootstrap.learningPlans.byId(plan.id), isNull);
   });
 
   test('AI 可生成阶段化计划并重生成后续阶段', () async {

@@ -352,7 +352,7 @@ class AiToolRegistry {
     ),
     AiToolSpec(
       name: 'create_learning',
-      description: '生成学习草稿（可配对任务，可自定义步骤；不配对时 title 必填）。',
+      description: '生成单阶段学习计划草稿（可配对任务、可自定义步骤；不配对时 title 必填）。',
       parameters: <String, dynamic>{
         'type': 'object',
         'properties': <String, dynamic>{
@@ -363,7 +363,7 @@ class AiToolRegistry {
           },
           'steps': <String, dynamic>{
             'type': 'array',
-            'description': '自定义步骤；为空则使用所选学习方法的默认步骤',
+            'description': '自定义步骤；为空则只生成一个与标题同名的步骤',
             'items': <String, dynamic>{
               'type': 'object',
               'properties': <String, dynamic>{

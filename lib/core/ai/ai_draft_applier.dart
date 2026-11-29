@@ -413,27 +413,6 @@ class AiDraftApplier {
           case 'create_learning':
             final String title = _text(draft.args['title']);
             if (title.isEmpty) throw const _DraftError('学习主题为空');
-            final LearningType type = LearningType.fromName(
-              draft.args['learningType'],
-            );
-            final LearningMode mode = LearningMode.fromName(draft.args['mode']);
-            final List<LearningStepSeed> seeds = <LearningStepSeed>[
-              for (final Object? item
-                  in (draft.args['steps'] as List<dynamic>?) ??
-                      const <dynamic>[])
-                if (item is Map)
-                  LearningStepSeed(
-                    title: _text(item['title']),
-                    content: _text(item['content']),
-                  ),
-            ]..removeWhere((LearningStepSeed item) => item.title.isEmpty);
-            final LearningDraft? custom = seeds.isEmpty
-                ? null
-                : LearningDraft.custom(
-                    type: type,
-                    steps: seeds,
-                    mode: LearningMode.full,
-                  );
             final String taskTitle = _text(draft.args['taskTitle']);
             final ActionItem? task = taskTitle.isEmpty
                 ? null
@@ -441,23 +420,38 @@ class AiDraftApplier {
             if (taskTitle.isNotEmpty && task == null) {
               throw const _DraftError('找不到要配对的任务');
             }
-            final LearningSession session;
-            if (task != null) {
-              session = await learningSessions.startFor(
-                task,
-                type: type,
-                mode: mode,
-                draft: custom,
-              );
-            } else {
-              session = await learningSessions.startStandalone(
-                title: title,
-                type: type,
-                mode: mode,
-                draft: custom,
-              );
-            }
-            _undo.add(_UndoOp(_UndoKind.learning, session.id));
+            final List<LearningStep> steps = <LearningStep>[
+              for (final Object? item
+                  in (draft.args['steps'] as List<dynamic>?) ??
+                      const <dynamic>[])
+                if (item is Map && _text(item['title']).isNotEmpty)
+                  LearningStep.create(
+                    title: _text(item['title']),
+                    outputPrompt: _text(item['content']),
+                  ),
+            ];
+            final LearningPlan plan = LearningPlan.create(
+              title: title,
+              taskId: task?.id,
+              status: steps.isEmpty
+                  ? LearningPlanStatus.draft
+                  : LearningPlanStatus.confirmed,
+              scenario: _scenarioFromArgs(draft.args['learningType']),
+              closureMode: _text(draft.args['mode']) == 'quick'
+                  ? LearningClosureMode.quick
+                  : LearningClosureMode.full,
+              phases: <LearningPhase>[
+                LearningPhase.create(
+                  title: '学习路线',
+                  steps: steps.isEmpty
+                      ? <LearningStep>[LearningStep.create(title: title)]
+                      : steps,
+                ),
+              ],
+              createdBy: 'ai',
+            );
+            await learningPlans.put(plan);
+            _undo.add(_UndoOp(_UndoKind.plan, plan.id));
             created++;
           case 'create_learning_plan':
             final String title = _text(draft.args['title']);
@@ -696,6 +690,18 @@ class AiDraftApplier {
       if (_key(plan.title) == _key(title)) return plan;
     }
     return null;
+  }
+
+  LearningScenario _scenarioFromArgs(Object? value) {
+    switch (_text(value)) {
+      case 'procedural':
+      case 'project':
+        return LearningScenario.project;
+      case 'language':
+        return LearningScenario.language;
+      default:
+        return LearningScenario.course;
+    }
   }
 
   List<LearningPhase> _decodePhases(Object? raw) {
