@@ -12,6 +12,7 @@ import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/confirm_dialog.dart';
 import '../../core/widgets/state_views.dart';
+import '../output_learning/learning_plan_page.dart';
 
 /// 日视图「今日待办」全屏页：未定时间 + 已定时间 + 已过期 + 已完成（折叠）。
 ///
@@ -35,7 +36,18 @@ class _DayTodoViewState extends State<DayTodoView> {
     final AppPalette palette = context.palette;
     final ActionItemRepository actions = context.watch<ActionItemRepository>();
     final TimeBlockRepository blocks = context.watch<TimeBlockRepository>();
+    final LearningPlanRepository plans = context.watch<LearningPlanRepository>();
     final DateTime dayStart = AppDate.startOfDay(widget.day);
+
+    final List<LearningPlan> soloPlans = plans.all
+        .where(
+          (LearningPlan plan) =>
+              (plan.taskId ?? '').isEmpty &&
+              plan.status != LearningPlanStatus.completed &&
+              plan.scheduledDate != null &&
+              AppDate.isSameDay(plan.scheduledDate!, widget.day),
+        )
+        .toList(growable: false);
 
     final List<TimeBlock> todayBlocks =
         blocks.all
@@ -100,7 +112,8 @@ class _DayTodoViewState extends State<DayTodoView> {
     if (unscheduled.isEmpty &&
         pendingBlocks.isEmpty &&
         overdue.isEmpty &&
-        doneEntries.isEmpty) {
+        doneEntries.isEmpty &&
+        soloPlans.isEmpty) {
       return const EmptyState(
         icon: Icons.checklist_rounded,
         title: '今天还没有待办',
@@ -116,6 +129,42 @@ class _DayTodoViewState extends State<DayTodoView> {
         AppSpacing.xxl,
       ),
       children: <Widget>[
+        if (soloPlans.isNotEmpty) ...<Widget>[
+          _groupLabel(context, '独立学习 · ${soloPlans.length}'),
+          const SizedBox(height: 6),
+          for (final LearningPlan plan in soloPlans)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: AppCard(
+                padding: const EdgeInsets.all(AppSpacing.sm + 2),
+                child: InkWell(
+                  onTap: () => openLearningPlanDetail(context, plan.id),
+                  child: Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(plan.title, style: context.texts.bodyMedium),
+                            Text(
+                              '独立学习 · ${plan.scenario.label}',
+                              style: context.texts.labelSmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 16,
+                        color: palette.textTertiary,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          const SizedBox(height: AppSpacing.sm),
+        ],
         if (unscheduled.isNotEmpty) ...<Widget>[
           _groupLabel(context, '未定时间 · ${unscheduled.length}'),
           const SizedBox(height: 6),
