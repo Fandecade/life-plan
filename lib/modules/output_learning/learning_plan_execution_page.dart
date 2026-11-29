@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -38,12 +39,96 @@ class _LearningPlanExecutionPageState extends State<LearningPlanExecutionPage> {
   final TextEditingController _link = TextEditingController();
   String? _stepId;
 
+  LearningSessionRepository? _sessions;
+  Timer? _ticker;
+  bool _timing = false;
+  int _savedSeconds = 0;
+  int _carrySeconds = 0;
+  bool _elapsedLoaded = false;
+
+  /// 本次学习累计秒数（已落库 + 待落库）。
+  int get _totalSeconds => _savedSeconds + _carrySeconds;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sessions = context.read<LearningSessionRepository>();
+    if (_elapsedLoaded) return;
+    final LearningSession? session = _sessions?.byId(widget.sessionId);
+    if (session == null) return;
+    _savedSeconds = session.elapsedSeconds;
+    _elapsedLoaded = true;
+  }
+
   @override
   void dispose() {
+    _flushElapsed();
     _output.dispose();
     _blockers.dispose();
     _link.dispose();
     super.dispose();
+  }
+
+  void _toggleTiming() {
+    if (_timing) {
+      _pauseTiming();
+    } else {
+      _startTiming();
+    }
+  }
+
+  void _startTiming() {
+    _ticker?.cancel();
+    setState(() => _timing = true);
+    _ticker = Timer.periodic(const Duration(seconds: 1), (Timer timer) {
+      if (mounted) setState(() => _carrySeconds++);
+    });
+  }
+
+  Future<void> _pauseTiming() async {
+    if (!_timing) return;
+    _stopTicker();
+    setState(() => _timing = false);
+    await _persistElapsed();
+  }
+
+  void _stopTicker() {
+    _ticker?.cancel();
+    _ticker = null;
+  }
+
+  Future<void> _persistElapsed() async {
+    if (_carrySeconds <= 0) return;
+    final LearningSession? session = _sessions?.byId(widget.sessionId);
+    if (session == null) return;
+    final int total = session.elapsedSeconds + _carrySeconds;
+    _savedSeconds = total;
+    _carrySeconds = 0;
+    await _sessions!.put(session.copyWith(elapsedSeconds: total));
+  }
+
+  /// 离开页面或完成步骤时结算未落库的计时。
+  void _flushElapsed() {
+    _stopTicker();
+    _timing = false;
+    if (_carrySeconds <= 0) return;
+    final LearningSession? session = _sessions?.byId(widget.sessionId);
+    if (session == null) return;
+    final int total = session.elapsedSeconds + _carrySeconds;
+    _savedSeconds = total;
+    _carrySeconds = 0;
+    _sessions!.put(session.copyWith(elapsedSeconds: total));
+  }
+
+  String _clock(int seconds) {
+    final int value = seconds < 0 ? 0 : seconds;
+    final int hours = value ~/ 3600;
+    final int minutes = (value % 3600) ~/ 60;
+    final int rest = value % 60;
+    if (hours > 0) {
+      return '${hours.toString()}:${minutes.toString().padLeft(2, '0')}:${rest.toString().padLeft(2, '0')}';
+    }
+    return '${minutes.toString().padLeft(2, '0')}:${rest.toString().padLeft(2, '0')}';
   }
 
   @override
@@ -126,6 +211,19 @@ class _LearningPlanExecutionPageState extends State<LearningPlanExecutionPage> {
                     valueColor: AlwaysStoppedAnimation<Color>(palette.accent),
                   ),
                 ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              AppChip(
+                label: _timing
+                    ? '${_clock(_totalSeconds)} · 暂停'
+                    : (_totalSeconds > 0
+                          ? '${_clock(_totalSeconds)} · 继续'
+                          : '开始计时'),
+                icon: _timing ? Icons.pause_rounded : Icons.timer_outlined,
+                dense: true,
+                filled: _timing,
+                color: _timing ? palette.accent : palette.textSecondary,
+                onTap: _toggleTiming,
               ),
             ],
           ),
@@ -343,6 +441,7 @@ class _LearningPlanExecutionPageState extends State<LearningPlanExecutionPage> {
     }
     final bool finishSession = allDone ? closure?.result == 'pass' : phaseDone;
 
+    final int elapsedSeconds = _totalSeconds;
     final LearningSession nextSession = session.copyWith(
       phaseId: phase.id,
       stepId: next?.id ?? step.id,
@@ -350,10 +449,15 @@ class _LearningPlanExecutionPageState extends State<LearningPlanExecutionPage> {
       closureJson: closure == null
           ? session.closureJson
           : jsonEncode(closure.toJson()),
+      elapsedSeconds: elapsedSeconds,
       isFinished: finishSession,
       completedAt: finishSession ? DateTime.now() : null,
       clearCompletedAt: !finishSession,
     );
+    _stopTicker();
+    _timing = false;
+    _carrySeconds = 0;
+    _savedSeconds = elapsedSeconds;
     await context.read<LearningSessionRepository>().put(nextSession);
     await context.read<LearningPlanRepository>().put(
       plan.copyWith(
