@@ -19,7 +19,7 @@ import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_sheet.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/app_chip.dart';
-import '../../core/widgets/state_views.dart';
+
 import 'settings_rows.dart';
 import 'settings_sub_page.dart';
 
@@ -50,39 +50,8 @@ class ModuleSettingsPage extends StatelessWidget {
   }
 }
 
-/// 本地数据：统计、示例数据、备份与清空。
-class LocalDataSettingsPage extends StatelessWidget {
-  const LocalDataSettingsPage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final AppPalette palette = context.palette;
-    return SettingsSubPage(
-      title: '本地数据',
-      subtitle: '备份以文件为对象；所有数据保存在本机。',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          const LocalDataSection(),
-          const SizedBox(height: AppSpacing.lg),
-          Row(
-            children: <Widget>[
-              StatusDot(color: palette.success),
-              const SizedBox(width: 6),
-              Text('本地存储正常 · Hive', style: context.texts.bodySmall),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            '当前版本 0.1.0 · 所有实体已预留 id / updatedAt / deletedAt / syncStatus，可直接接入服务端同步。',
-            style: context.texts.bodySmall,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
+/// 本地数据（统计、示例数据、备份与清空）以 [LocalDataSection] 形式
+/// 合并进「账号管理」页，不再单独占用一级入口。
 class ModuleRow extends StatelessWidget {
   const ModuleRow({
     super.key,

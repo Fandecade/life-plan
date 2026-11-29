@@ -10,9 +10,12 @@ import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/app_sheet.dart';
 import '../../core/widgets/app_text_field.dart';
+import '../../core/widgets/state_views.dart';
+import 'settings_data_pages.dart';
 import 'settings_rows.dart';
 
 /// 账号管理：注册/登录后自动同步；服务器地址收在「服务器设置」里。
+/// 本地数据（统计、示例数据、备份与清空）合并在本页底部。
 class SyncSettingsPage extends StatefulWidget {
   const SyncSettingsPage({super.key});
 
@@ -124,8 +127,7 @@ class _SyncSettingsPageState extends State<SyncSettingsPage> {
                             AppGhostButton(
                               label: '保留远端',
                               dense: true,
-                              onPressed: () =>
-                                  sync.resolveKeepRemote(conflict),
+                              onPressed: () => sync.resolveKeepRemote(conflict),
                             ),
                           ],
                         ),
@@ -171,6 +173,20 @@ class _SyncSettingsPageState extends State<SyncSettingsPage> {
             '登录后写入会自动同步（写后 5 秒、启动 3 秒），冲突默认按「完成优先 + 更新时间新者胜」。本地导入导出不受影响。',
             style: context.texts.labelSmall,
           ),
+          const SizedBox(height: AppSpacing.xl),
+          Text('本地数据', style: context.texts.titleMedium),
+          const SizedBox(height: 2),
+          Text('备份以文件为对象；所有数据保存在本机。', style: context.texts.bodySmall),
+          const SizedBox(height: AppSpacing.md),
+          const LocalDataSection(),
+          const SizedBox(height: AppSpacing.md),
+          Row(
+            children: <Widget>[
+              StatusDot(color: palette.success),
+              const SizedBox(width: 6),
+              Text('本地存储正常 · Hive', style: context.texts.bodySmall),
+            ],
+          ),
         ],
       ),
     );
@@ -188,10 +204,7 @@ class _SyncSettingsPageState extends State<SyncSettingsPage> {
         children: <Widget>[
           Text('登录后自动同步', style: context.texts.titleMedium),
           const SizedBox(height: 2),
-          Text(
-            '同一账号在手机与电脑之间共享任务、学习、习惯与复盘数据。',
-            style: context.texts.bodySmall,
-          ),
+          Text('同一账号在手机与电脑之间共享任务、学习、习惯与复盘数据。', style: context.texts.bodySmall),
           const SizedBox(height: AppSpacing.md),
           AppTextField(
             controller: _email,
@@ -253,10 +266,7 @@ class _SyncSettingsPageState extends State<SyncSettingsPage> {
               hintText: 'http://你的服务器IP:8787',
             ),
             const SizedBox(height: 4),
-            Text(
-              '自建服务端地址；修改后点登录生效。',
-              style: context.texts.labelSmall,
-            ),
+            Text('自建服务端地址；修改后点登录生效。', style: context.texts.labelSmall),
           ],
         ],
       ),

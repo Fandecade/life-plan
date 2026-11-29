@@ -13,6 +13,7 @@ import '../../core/sync/sync_controller.dart';
 import '../../core/state/ui_style_controller.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/state_views.dart';
+import 'about_page.dart';
 import 'ai_settings_page.dart';
 import 'reminder_settings_page.dart';
 import 'settings_data_pages.dart';
@@ -54,6 +55,14 @@ class SettingsPage extends StatelessWidget {
 
     final List<_SettingsEntryData> entries = <_SettingsEntryData>[
       _SettingsEntryData(
+        icon: Icons.manage_accounts_outlined,
+        title: '账号管理',
+        summary: sync.isLoggedIn
+            ? '已登录 · ${sync.email} · 含本地数据'
+            : '同步账号 · 本地数据与备份',
+        builder: () => const SyncSettingsPage(),
+      ),
+      _SettingsEntryData(
         icon: Icons.brightness_6_outlined,
         title: '外观',
         summary:
@@ -91,18 +100,10 @@ class SettingsPage extends StatelessWidget {
         builder: () => const ModuleSettingsPage(),
       ),
       _SettingsEntryData(
-        icon: Icons.manage_accounts_outlined,
-        title: '账号管理',
-        summary: sync.isLoggedIn
-            ? '已登录 · ${sync.email}'
-            : '注册/登录后自动同步',
-        builder: () => const SyncSettingsPage(),
-      ),
-      _SettingsEntryData(
-        icon: Icons.storage_outlined,
-        title: '本地数据',
-        summary: '备份、恢复与示例数据',
-        builder: () => const LocalDataSettingsPage(),
+        icon: Icons.info_outline_rounded,
+        title: '关于',
+        summary: '使用说明 · 版本 0.1.0',
+        builder: () => const AboutPage(),
       ),
     ];
 
