@@ -84,6 +84,9 @@ class LifePlannerApp extends StatelessWidget {
         ChangeNotifierProvider<ReviewLogRepository>.value(
           value: bootstrap.reviewLogs,
         ),
+        ChangeNotifierProvider<InsightRepository>.value(
+          value: bootstrap.insights,
+        ),
         ChangeNotifierProvider<FoggHabitRepository>.value(
           value: bootstrap.foggHabits,
         ),
