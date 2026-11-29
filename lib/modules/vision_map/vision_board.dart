@@ -46,6 +46,7 @@ class _VisionBoardViewState extends State<VisionBoardView> {
   final Set<String> _expanded = <String>{};
   final Set<String> _showAll = <String>{};
   final Set<String> _completedOpen = <String>{};
+  final Set<String> _expandedTasks = <String>{};
   bool _heroCollapsed = false;
 
   List<ActionItem> _tasksOf(Capability capability) =>
@@ -61,9 +62,7 @@ class _VisionBoardViewState extends State<VisionBoardView> {
     return items;
   }
 
-  int _childrenOf(Capability capability, ActionItem task) => _tasksOf(capability)
-      .where((ActionItem item) => item.parentId == task.id)
-      .length;
+  
 
   @override
   Widget build(BuildContext context) {
@@ -515,7 +514,7 @@ class _VisionBoardViewState extends State<VisionBoardView> {
                         accent,
                         capability,
                         task,
-                        childCount: _childrenOf(capability, task),
+                        
                       ),
                   ],
                 ),
@@ -557,7 +556,7 @@ class _VisionBoardViewState extends State<VisionBoardView> {
                       accent,
                       capability,
                       task,
-                      childCount: _childrenOf(capability, task),
+                      
                     ),
               ],
             ],
@@ -573,12 +572,19 @@ class _VisionBoardViewState extends State<VisionBoardView> {
     Color accent,
     Capability capability,
     ActionItem task, {
-    required int childCount,
+    int depth = 0,
   }) {
     final bool done = task.isCompleted;
     final DateTime? date = task.dueDate ?? task.scheduledDate;
     final String? note = _statusNote(task);
-    return InkWell(
+    final List<ActionItem> children = _tasksOf(capability)
+        .where((ActionItem item) => item.parentId == task.id)
+        .toList(growable: false)
+      ..sort(
+        (ActionItem a, ActionItem b) => a.createdAt.compareTo(b.createdAt),
+      );
+    final bool expanded = _expandedTasks.contains(task.id);
+    final Widget row = InkWell(
       key: ValueKey<String>('vision-board-task-${task.id}'),
       onTap: () => widget.onOpenTask(task),
       borderRadius: BorderRadius.circular(AppRadius.sm),
@@ -605,12 +611,27 @@ class _VisionBoardViewState extends State<VisionBoardView> {
                 ),
               ),
             ),
-            if (childCount > 0) ...<Widget>[
+            if (children.isNotEmpty) ...<Widget>[
               const SizedBox(width: 6),
-              Text(
-                '+$childCount',
-                style: context.texts.labelSmall?.copyWith(
-                  color: palette.textTertiary,
+              InkWell(
+                key: ValueKey<String>('vision-board-toggle-${task.id}'),
+                onTap: () => setState(() {
+                  if (!_expandedTasks.remove(task.id)) {
+                    _expandedTasks.add(task.id);
+                  }
+                }),
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 2,
+                  ),
+                  child: Text(
+                    expanded ? '-${children.length}' : '+${children.length}',
+                    style: context.texts.labelSmall?.copyWith(
+                      color: accent,
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -632,6 +653,30 @@ class _VisionBoardViewState extends State<VisionBoardView> {
             ],
           ],
         ),
+      ),
+    );
+    if (children.isEmpty || !expanded || depth >= 3) {
+      return Padding(
+        padding: EdgeInsets.only(left: depth * 18.0),
+        child: row,
+      );
+    }
+    return Padding(
+      padding: EdgeInsets.only(left: depth * 18.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          row,
+          for (final ActionItem child in children)
+            _buildTaskRow(
+              context,
+              palette,
+              accent,
+              capability,
+              child,
+              depth: depth + 1,
+            ),
+        ],
       ),
     );
   }
