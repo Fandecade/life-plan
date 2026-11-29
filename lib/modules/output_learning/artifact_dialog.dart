@@ -15,12 +15,12 @@ Future<Artifact?> showArtifactFromLearningDialog(
   BuildContext context, {
   required LearningSession session,
   required ActionItem task,
-  required LearningDraft draft,
+  required String link,
 }) {
   return showAppSheet<Artifact>(
     context,
     builder: (BuildContext dialogContext) =>
-        _ArtifactDialog(session: session, task: task, draft: draft),
+        _ArtifactDialog(session: session, task: task, link: link),
   );
 }
 
@@ -42,12 +42,12 @@ class _ArtifactDialog extends StatefulWidget {
   const _ArtifactDialog({
     required this.session,
     required this.task,
-    required this.draft,
+    required this.link,
   });
 
   final LearningSession session;
   final ActionItem task;
-  final LearningDraft draft;
+  final String link;
 
   @override
   State<_ArtifactDialog> createState() => _ArtifactDialogState();
@@ -65,7 +65,7 @@ class _ArtifactDialogState extends State<_ArtifactDialog> {
   void initState() {
     super.initState();
     _title = TextEditingController(text: widget.task.title);
-    _url = TextEditingController(text: widget.draft.link);
+    _url = TextEditingController(text: widget.link);
     _note = TextEditingController();
     _type = _defaultTypeFor(widget.session.learningType);
     _capabilityId = widget.task.capabilityId;

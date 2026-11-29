@@ -16,6 +16,7 @@ import '../../core/widgets/state_views.dart';
 import 'artifact_dialog.dart';
 import 'learning_common.dart';
 import 'learning_plan_page.dart';
+import 'learning_record.dart';
 import 'learning_review_flow.dart';
 import 'learning_session_flow.dart';
 
@@ -321,10 +322,7 @@ class _OutputLearningPageState extends State<OutputLearningPage> {
     ];
     for (final LearningSession session in draftSessions) {
       final ActionItem task = _taskForSession(actions, session);
-      final LearningDraft draft = LearningDraft.decode(
-        session.stepsDataJson,
-        session.learningType,
-      );
+      final LearningRecord record = _recordOf(context, session, task);
       widgets.add(
         GestureDetector(
           onSecondaryTapUp: (TapUpDetails details) =>
@@ -334,7 +332,7 @@ class _OutputLearningPageState extends State<OutputLearningPage> {
             title: task.title,
             type: session.learningType,
             meta:
-                '${stepProgressLabel(draft)} · 更新于 ${AppDate.friendlyDay(session.updatedAt)} ${AppDate.timeLabel(session.updatedAt)}',
+                '${record.progressLabel()} · 更新于 ${AppDate.friendlyDay(session.updatedAt)} ${AppDate.timeLabel(session.updatedAt)}',
             actionLabel: '继续',
             onTap: () => setState(() => _activeTaskId = session.actionItemId),
           ),
@@ -364,19 +362,16 @@ class _OutputLearningPageState extends State<OutputLearningPage> {
     ];
     for (final LearningSession session in archiveSessions) {
       final ActionItem task = _taskForSession(actions, session);
-      final LearningDraft draft = LearningDraft.decode(
-        session.stepsDataJson,
-        session.learningType,
-      );
+      final LearningRecord record = _recordOf(context, session, task);
       final DateTime date = session.completedAt ?? session.updatedAt;
       widgets.add(
         _taskCard(
           context,
           title: task.title,
           type: session.learningType,
-          meta: '${AppDate.monthDayLabel(date)} 完成 · ${draftSummary(draft)}',
+          meta: '${AppDate.monthDayLabel(date)} 完成 · ${record.summary()}',
           actionLabel: '查看',
-          onTap: () => _showArchive(session, task, draft),
+          onTap: () => _showArchive(session, task, record),
         ),
       );
     }
@@ -482,6 +477,18 @@ class _OutputLearningPageState extends State<OutputLearningPage> {
           title: session.title.trim().isEmpty ? '独立学习' : session.title,
           executionMode: ExecutionMode.outputLearning,
         );
+  }
+
+  LearningRecord _recordOf(
+    BuildContext context,
+    LearningSession session,
+    ActionItem task,
+  ) {
+    return learningRecordOf(
+      session: session,
+      plan: context.read<LearningPlanRepository>().byId(session.planId),
+      fallbackTitle: task.title,
+    );
   }
 
   LearningStepSeed _seedFromLine(String line) {
@@ -718,14 +725,14 @@ class _OutputLearningPageState extends State<OutputLearningPage> {
   Future<void> _showArchive(
     LearningSession session,
     ActionItem task,
-    LearningDraft draft,
+    LearningRecord record,
   ) {
     return showAppSheet<void>(
       context,
       builder: (BuildContext dialogContext) => _ArchiveDialog(
         session: session,
         task: task,
-        draft: draft,
+        record: record,
         onDelete: () {
           Navigator.of(dialogContext).pop();
           _deleteSession(session);
@@ -913,14 +920,14 @@ class _ArchiveDialog extends StatefulWidget {
   const _ArchiveDialog({
     required this.session,
     required this.task,
-    required this.draft,
+    required this.record,
     required this.onDelete,
     required this.onRestart,
   });
 
   final LearningSession session;
   final ActionItem task;
-  final LearningDraft draft;
+  final LearningRecord record;
   final VoidCallback onDelete;
   final VoidCallback onRestart;
 
@@ -933,20 +940,20 @@ class _ArchiveDialogState extends State<_ArchiveDialog> {
   static const int _linkSection = 101;
 
   late final Set<int> _expanded = <int>{
-    for (int index = 0; index < widget.draft.fullSteps.length; index++) index,
+    for (int index = 0; index < widget.record.steps.length; index++) index,
     _blockerSection,
     _linkSection,
   };
   bool _allExpanded = true;
 
-  int get _sectionCount => widget.draft.fullSteps.length + 2;
+  int get _sectionCount => widget.record.steps.length + 2;
 
   void _toggleAll() {
     setState(() {
       _allExpanded = !_allExpanded;
       _expanded.clear();
       if (_allExpanded) {
-        for (int index = 0; index < widget.draft.fullSteps.length; index++) {
+        for (int index = 0; index < widget.record.steps.length; index++) {
           _expanded.add(index);
         }
         _expanded.addAll(<int>{_blockerSection, _linkSection});
@@ -1011,7 +1018,7 @@ class _ArchiveDialogState extends State<_ArchiveDialog> {
               context,
               session: widget.session,
               task: widget.task,
-              draft: widget.draft,
+              link: widget.record.link,
             );
             if (artifact == null || !context.mounted) return;
             ScaffoldMessenger.of(context).showSnackBar(
@@ -1042,33 +1049,38 @@ class _ArchiveDialogState extends State<_ArchiveDialog> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Text(widget.task.title, style: context.texts.titleMedium),
+            Text(
+              widget.record.title.isNotEmpty
+                  ? widget.record.title
+                  : widget.task.title,
+              style: context.texts.titleMedium,
+            ),
             const SizedBox(height: 4),
             Text(
               '完成于 ${AppDate.fullDateLabel(widget.session.completedAt ?? widget.session.updatedAt)}',
               style: context.texts.bodySmall,
             ),
             const SizedBox(height: AppSpacing.md),
-            for (int index = 0; index < widget.draft.fullSteps.length; index++)
+            for (int index = 0; index < widget.record.steps.length; index++)
               _section(
                 context,
                 sectionId: index,
-                title: '${index + 1} ${widget.draft.titleAt(index)}',
-                content: widget.draft.fullSteps[index].text,
+                title: '${index + 1} ${widget.record.steps[index].title}',
+                content: widget.record.steps[index].output,
                 tone: tone,
               ),
             _section(
               context,
               sectionId: _blockerSection,
               title: '卡点速记',
-              content: widget.draft.blocker,
+              content: widget.record.blockers,
               tone: tone,
             ),
             _section(
               context,
               sectionId: _linkSection,
               title: '外部成果链接',
-              content: widget.draft.link,
+              content: widget.record.link,
               tone: tone,
               selectable: true,
             ),

@@ -12,6 +12,7 @@ import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_chip.dart';
 import '../../core/widgets/state_views.dart';
 import 'learning_common.dart';
+import 'learning_record.dart';
 
 /// 任务详情抽屉中的「输出式学习」扩展槽位。
 ///
@@ -28,6 +29,8 @@ class LearningDetailSlot extends StatelessWidget {
         .watch<LearningSessionRepository>();
     final LearningReviewRepository reviews = context
         .watch<LearningReviewRepository>();
+    final LearningPlanRepository plans = context
+        .watch<LearningPlanRepository>();
     final UiController ui = context.watch<UiController>();
 
     final LearningSession? draftSession = sessions.inProgressFor(task.id);
@@ -53,11 +56,12 @@ class LearningDetailSlot extends StatelessWidget {
     }
     final Color tone = LearningVisuals.toneOf(type);
 
-    final LearningDraft? draft = draftSession == null
+    final LearningRecord? record = draftSession == null
         ? null
-        : LearningDraft.decode(
-            draftSession.stepsDataJson,
-            draftSession.learningType,
+        : learningRecordOf(
+            session: draftSession,
+            plan: plans.byId(draftSession.planId),
+            fallbackTitle: task.title,
           );
 
     final List<LearningReview> taskReviews = reviews.forActionItem(task.id);
@@ -65,8 +69,8 @@ class LearningDetailSlot extends StatelessWidget {
         !task.isCompleted && LearningMastery.canPromoteEarly(taskReviews);
 
     final String status;
-    if (draft != null) {
-      status = '进行中 · ${stepProgressLabel(draft)}';
+    if (record != null) {
+      status = '进行中 · ${record.progressLabel()}';
     } else if (task.isCompleted) {
       status = finishedCount > 0 ? '已掌握 · 输出 $finishedCount 次' : '已掌握';
     } else if (task.status == ActionItemStatus.consolidating) {
@@ -131,7 +135,7 @@ class LearningDetailSlot extends StatelessWidget {
             spacing: AppSpacing.sm,
             runSpacing: AppSpacing.xs,
             children: <Widget>[
-              if (draft == null && canPromote)
+              if (record == null && canPromote)
                 AppGhostButton(
                   label: '标记已掌握',
                   icon: Icons.verified_outlined,
@@ -148,19 +152,19 @@ class LearningDetailSlot extends StatelessWidget {
                   onPressed: () => ui.openReview(nextReview.id),
                 ),
               AppGhostButton(
-                label: draft != null ? '继续输出' : '开始输出',
+                label: record != null ? '继续输出' : '开始输出',
                 icon: Icons.auto_stories_outlined,
                 dense: true,
                 onPressed: () => ui.openLearning(task.id),
               ),
             ],
           ),
-          if (draft != null) ...<Widget>[
+          if (record != null) ...<Widget>[
             const SizedBox(height: AppSpacing.sm),
             ProgressHairline(
               value:
-                  draft.filledStepCount /
-                  (draft.fullSteps.isEmpty ? 1 : draft.fullSteps.length),
+                  record.filledSteps /
+                  (record.totalSteps == 0 ? 1 : record.totalSteps),
               height: 2,
               color: tone,
             ),

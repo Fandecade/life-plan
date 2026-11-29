@@ -11,6 +11,7 @@ import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_chip.dart';
 import '../../core/widgets/state_views.dart';
 import 'learning_common.dart';
+import 'learning_record.dart';
 
 /// 间隔复习的主动回忆流：先掩蔽自测，再对照卡点，最后标记结果并排下一次。
 class LearningReviewFlow extends StatefulWidget {
@@ -42,8 +43,15 @@ class _LearningReviewFlowState extends State<LearningReviewFlow> {
   LearningType get _type =>
       widget.session?.learningType ?? LearningType.declarative;
 
-  LearningDraft get _draft =>
-      LearningDraft.decode(widget.session?.stepsDataJson ?? '{}', _type);
+  LearningRecord get _record {
+    final LearningSession? session = widget.session;
+    if (session == null) return const LearningRecord();
+    return learningRecordOf(
+      session: session,
+      plan: context.read<LearningPlanRepository>().byId(session.planId),
+      fallbackTitle: widget.task.title,
+    );
+  }
 
   Future<void> _submit(ReviewOutcome outcome) async {
     if (_busy) return;
@@ -244,8 +252,7 @@ class _LearningReviewFlowState extends State<LearningReviewFlow> {
 
   Widget _checkView(BuildContext context, Color tone) {
     final AppPalette palette = context.palette;
-    final LearningDraft draft = _draft;
-    final LearningMethodTemplate template = methodOf(_type);
+    final LearningRecord record = _record;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -254,7 +261,7 @@ class _LearningReviewFlowState extends State<LearningReviewFlow> {
         const SizedBox(height: AppSpacing.sm),
         SectionHeader(title: '当时记录的卡点'),
         const SizedBox(height: AppSpacing.sm),
-        if (draft.blocker.trim().isEmpty)
+        if (record.blockers.trim().isEmpty)
           Text('（未记录卡点）', style: context.texts.bodySmall)
         else
           Container(
@@ -267,31 +274,31 @@ class _LearningReviewFlowState extends State<LearningReviewFlow> {
                 color: palette.warning.withValues(alpha: 0.35),
               ),
             ),
-            child: Text(draft.blocker, style: context.texts.bodyMedium),
+            child: Text(record.blockers, style: context.texts.bodyMedium),
           ),
         const SizedBox(height: AppSpacing.lg),
         SectionHeader(title: '输出摘要'),
         const SizedBox(height: AppSpacing.sm),
-        for (int index = 0; index < draft.fullSteps.length; index++)
-          if (draft.fullSteps[index].text.trim().isNotEmpty)
+        for (int index = 0; index < record.steps.length; index++)
+          if (record.steps[index].isFilled)
             Padding(
               padding: const EdgeInsets.only(bottom: AppSpacing.sm),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   Text(
-                    template.stepAt(index).title,
+                    record.steps[index].title,
                     style: context.texts.labelMedium?.copyWith(color: tone),
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    draft.fullSteps[index].text,
+                    record.steps[index].output,
                     style: context.texts.bodyMedium,
                   ),
                 ],
               ),
             ),
-        if (!draft.hasContent)
+        if (!record.hasContent)
           Text('（本次没有留下文字记录）', style: context.texts.bodySmall),
         const SizedBox(height: AppSpacing.xl),
         SectionHeader(title: '标记本次回忆结果'),
