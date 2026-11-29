@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
 import '../models/models.dart';
+import '../sync/sync_hook.dart';
 import '../utils/date_utils.dart';
 
 /// 通用 JSON 实体仓储：统一解码容错、软删除与变更通知。
@@ -16,6 +17,9 @@ class JsonEntityRepository<T extends SyncEntity> extends ChangeNotifier {
   final Box<String> _box;
   final T Function(Map<String, dynamic> json) _decoder;
   late final ValueListenable<Box<String>> _listenable;
+
+  /// 同步实体名（如 action_items），由 bootstrap 注入；为空时不记录变更。
+  String entityName = '';
 
   void _handleChanged() => notifyListeners();
 
@@ -57,8 +61,16 @@ class JsonEntityRepository<T extends SyncEntity> extends ChangeNotifier {
   }
 
   Future<void> put(T item) async {
-    await _box.put(item.id, jsonEncode(item.toJson()));
+    final Map<String, dynamic> json = item.toJson();
+    await _box.put(item.id, jsonEncode(json));
+    SyncHook.record(entityName, json);
   }
+
+  /// 解码单个 JSON（供同步应用远端数据）。
+  T? decode(Map<String, dynamic> json) => _decoder(json);
+
+  /// 本地原始 JSON（供冲突比较与「保留本地」）。
+  String? rawById(String id) => _box.get(id);
 
   Future<void> hardDelete(String id) async {
     await _box.delete(id);
@@ -72,6 +84,7 @@ class JsonEntityRepository<T extends SyncEntity> extends ChangeNotifier {
     map['updatedAt'] = now;
     map['syncStatus'] = SyncStatus.pendingDelete.name;
     await _box.put(id, jsonEncode(map));
+    SyncHook.record(entityName, map);
   }
 
   Map<String, dynamic>? _readMap(String id) {

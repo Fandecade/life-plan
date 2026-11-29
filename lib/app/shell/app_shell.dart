@@ -12,6 +12,7 @@ import '../../core/services/notification_service.dart';
 import '../../core/services/reminder_service.dart';
 import '../../core/state/home_settings.dart';
 import '../../core/state/ui_controller.dart';
+import '../../core/sync/sync_controller.dart';
 import '../../modules/ai_assistant/ai_assistant_page.dart';
 import '../../modules/home/home_page.dart';
 import '../router/module_routes.dart';
@@ -50,6 +51,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkReminders());
     WidgetsBinding.instance.addPostFrameCallback((_) => _ensureNotifications());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _syncOnStart());
     _reminderTicker = Timer.periodic(
       const Duration(seconds: 30),
       (_) => _checkReminders(),
@@ -67,6 +69,16 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) _checkReminders();
+  }
+
+  /// 启动 3 秒后自动同步一次（仅登录态，失败静默）。
+  Future<void> _syncOnStart() async {
+    if (!mounted) return;
+    final SyncController sync = context.read<SyncController>();
+    if (!sync.isLoggedIn) return;
+    await Future<void>.delayed(const Duration(seconds: 3));
+    if (!mounted) return;
+    await sync.syncNow();
   }
 
   void _checkReminders() {

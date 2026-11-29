@@ -11,6 +11,7 @@ import '../core/ai/openai_provider.dart';
 import '../core/database/local_db.dart';
 import '../core/database/repositories.dart';
 import '../core/database/seed_data.dart';
+import '../core/models/models.dart';
 import '../core/plugin/core_modules.dart';
 import '../core/plugin/module_registry.dart';
 import '../core/services/dashboard_service.dart';
@@ -25,6 +26,9 @@ import '../core/services/schedule_service.dart';
 import '../core/state/home_settings.dart';
 import '../core/state/theme_controller.dart';
 import '../core/state/ui_style_controller.dart';
+import '../core/sync/sync_controller.dart';
+import '../core/sync/sync_hook.dart';
+import '../core/sync/sync_outbox.dart';
 
 /// 组合根：一次性装配本地数据库、仓储、插件注册中心与全局服务。
 ///
@@ -65,6 +69,7 @@ class AppBootstrap {
     required this.notifications,
     required this.aiSettings,
     required this.aiAssistant,
+    required this.sync,
   });
 
   final LocalDatabase db;
@@ -100,6 +105,7 @@ class AppBootstrap {
   final NotificationService notifications;
   final AiSettingsController aiSettings;
   final AiAssistantService aiAssistant;
+  final SyncController sync;
 
   static Future<AppBootstrap> create({String? storagePath}) async {
     final LocalDatabase db = LocalDatabase();
@@ -269,6 +275,77 @@ class AppBootstrap {
       settings: db.settings,
     );
 
+    // 同步装配：实体名 + 落点 + outbox（未登录时不产生网络请求）
+    visions.entityName = 'visions';
+    capabilities.entityName = 'capabilities';
+    actions.entityName = 'action_items';
+    timeBlocks.entityName = 'time_blocks';
+    learningSessions.entityName = 'learning_sessions';
+    learningReviews.entityName = 'learning_reviews';
+    learningPlans.entityName = 'learning_plans';
+    weeklyRoutines.entityName = 'weekly_routines';
+    routineExceptions.entityName = 'routine_exceptions';
+    reviewLogs.entityName = 'review_logs';
+    insights.entityName = 'learning_insights';
+    foggHabits.entityName = 'fogg_habits';
+    habitLogs.entityName = 'habit_logs';
+    behaviorCandidates.entityName = 'behavior_candidates';
+    habitRecipeVersions.entityName = 'habit_recipe_versions';
+    artifacts.entityName = 'artifacts';
+    projects.entityName = 'projects';
+    countdowns.entityName = 'countdowns';
+
+    final SyncOutbox syncOutbox = SyncOutbox(db.syncOutbox);
+    SyncHook.attach(syncOutbox);
+
+    SyncTarget targetOf<T extends SyncEntity>(JsonEntityRepository<T> repo) {
+      return SyncTarget(
+        apply: (Map<String, dynamic> json, bool deleted) async {
+          final String id = '${json['id'] ?? ''}';
+          if (id.isEmpty) return;
+          if (deleted) {
+            await repo.softDelete(id);
+            return;
+          }
+          final T? item = repo.decode(json);
+          if (item != null) await repo.put(item);
+        },
+        localPayload: repo.rawById,
+        allLocalJson: () =>
+            repo.all.map((T item) => item.toJson()).toList(growable: false),
+      );
+    }
+
+    final Map<String, SyncTarget> syncTargets = <String, SyncTarget>{
+      'visions': targetOf(visions),
+      'capabilities': targetOf(capabilities),
+      'action_items': targetOf(actions),
+      'time_blocks': targetOf(timeBlocks),
+      'learning_sessions': targetOf(learningSessions),
+      'learning_reviews': targetOf(learningReviews),
+      'learning_plans': targetOf(learningPlans),
+      'weekly_routines': targetOf(weeklyRoutines),
+      'routine_exceptions': targetOf(routineExceptions),
+      'review_logs': targetOf(reviewLogs),
+      'learning_insights': targetOf(insights),
+      'fogg_habits': targetOf(foggHabits),
+      'habit_logs': targetOf(habitLogs),
+      'behavior_candidates': targetOf(behaviorCandidates),
+      'habit_recipe_versions': targetOf(habitRecipeVersions),
+      'artifacts': targetOf(artifacts),
+      'projects': targetOf(projects),
+      'countdowns': targetOf(countdowns),
+    };
+
+    final SyncController sync = SyncController(
+      settings: db.settings,
+      outbox: syncOutbox,
+      conflictsBox: db.syncConflicts,
+      targets: syncTargets,
+    );
+    await sync.load();
+    SyncHook.onRecorded = sync.scheduleSync;
+
     return AppBootstrap._(
       db: db,
       visions: visions,
@@ -303,6 +380,7 @@ class AppBootstrap {
       notifications: notifications,
       aiSettings: aiSettings,
       aiAssistant: aiAssistant,
+      sync: sync,
     );
   }
 
@@ -330,6 +408,7 @@ class AppBootstrap {
     reminderSettings.dispose();
     aiAssistant.dispose();
     aiSettings.dispose();
+    sync.dispose();
     db.close();
   }
 }

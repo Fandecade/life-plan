@@ -19,6 +19,7 @@ import '../core/state/home_settings.dart';
 import '../core/state/theme_controller.dart';
 import '../core/state/ui_controller.dart';
 import '../core/state/ui_style_controller.dart';
+import '../core/sync/sync_controller.dart';
 import 'bootstrap.dart';
 import 'shell/app_shell.dart';
 import 'theme/app_theme.dart';
@@ -108,6 +109,7 @@ class LifePlannerApp extends StatelessWidget {
         ChangeNotifierProvider<CountdownRepository>.value(
           value: bootstrap.countdowns,
         ),
+        ChangeNotifierProvider<SyncController>.value(value: bootstrap.sync),
         Provider<HabitService>.value(value: bootstrap.habitService),
         Provider<ReviewService>.value(value: bootstrap.reviewService),
         Provider<ScheduleService>.value(value: bootstrap.schedules),

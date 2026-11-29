@@ -17,6 +17,7 @@ import 'reminder_settings_page.dart';
 import 'settings_data_pages.dart';
 import 'settings_home_pages.dart';
 import 'settings_style_pages.dart';
+import 'sync_settings_page.dart';
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
@@ -86,6 +87,12 @@ class SettingsPage extends StatelessWidget {
         title: '模块管理',
         summary: '已启用 ${modules.enabled.length} / ${modules.all.length}',
         builder: () => const ModuleSettingsPage(),
+      ),
+      _SettingsEntryData(
+        icon: Icons.sync_outlined,
+        title: '数据同步',
+        summary: '多端同步与账号登录',
+        builder: () => const SyncSettingsPage(),
       ),
       _SettingsEntryData(
         icon: Icons.storage_outlined,

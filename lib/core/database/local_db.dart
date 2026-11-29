@@ -25,6 +25,8 @@ class LocalDatabase {
   static const String boxCountdowns = 'countdowns';
   static const String boxAiConversations = 'ai_conversations';
   static const String boxSettings = 'settings';
+  static const String boxSyncOutbox = 'sync_outbox';
+  static const String boxSyncConflicts = 'sync_conflicts';
 
   late final Box<String> visions;
   late final Box<String> capabilities;
@@ -45,6 +47,8 @@ class LocalDatabase {
   late final Box<String> projects;
   late final Box<String> countdowns;
   late final Box<String> aiConversations;
+  late final Box<String> syncOutbox;
+  late final Box<String> syncConflicts;
   late final Box<dynamic> settings;
 
   /// [storagePath] 为空时走 Flutter 默认目录（移动/桌面/Web）；
@@ -74,6 +78,8 @@ class LocalDatabase {
     projects = await Hive.openBox<String>(boxProjects);
     countdowns = await Hive.openBox<String>(boxCountdowns);
     aiConversations = await Hive.openBox<String>(boxAiConversations);
+    syncOutbox = await Hive.openBox<String>(boxSyncOutbox);
+    syncConflicts = await Hive.openBox<String>(boxSyncConflicts);
     settings = await Hive.openBox<dynamic>(boxSettings);
   }
 
@@ -104,6 +110,8 @@ class LocalDatabase {
     for (final box in entityBoxes) {
       await box.clear();
     }
+    await syncOutbox.clear();
+    await syncConflicts.clear();
   }
 
   /// 全量导出：13 个业务 box 的 JSON 字符串（不含设置）。
