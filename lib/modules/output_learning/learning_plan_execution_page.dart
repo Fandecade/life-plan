@@ -398,19 +398,10 @@ class _LearningPlanExecutionPageState extends State<LearningPlanExecutionPage> {
   }
 
   Future<void> _createReviews(String sessionId, String actionItemId) async {
-    final LearningReviewRepository reviews = context
-        .read<LearningReviewRepository>();
-    final DateTime now = DateTime.now();
-    for (final int days in <int>[1, 3, 7, 15, 30]) {
-      await reviews.put(
-        LearningReview.create(
-          sessionId: sessionId,
-          actionItemId: actionItemId,
-          dueDate: now.add(Duration(days: days)),
-          intervalDays: days,
-        ),
-      );
-    }
+    await context.read<LearningReviewRepository>().scheduleIntervals(
+      sessionId: sessionId,
+      actionItemId: actionItemId,
+    );
   }
 
   Future<_SelfCheckResult?> _showSelfCheck() {

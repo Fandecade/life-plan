@@ -506,6 +506,32 @@ class LearningReviewRepository extends JsonEntityRepository<LearningReview> {
     return created;
   }
 
+  /// 计划闭环通过后按固定节点生成复习提醒；同会话同间隔已存在时跳过。
+  Future<List<LearningReview>> scheduleIntervals({
+    required String sessionId,
+    required String actionItemId,
+    List<int> intervals = closureReviewIntervals,
+    DateTime? base,
+  }) async {
+    final DateTime start = AppDate.startOfDay(base ?? DateTime.now());
+    final Set<int> existing = forSession(sessionId)
+        .map((LearningReview review) => review.intervalDays)
+        .toSet();
+    final List<LearningReview> created = <LearningReview>[];
+    for (final int days in intervals) {
+      if (existing.contains(days)) continue;
+      final LearningReview review = LearningReview.create(
+        sessionId: sessionId,
+        actionItemId: actionItemId,
+        dueDate: start.add(Duration(days: days)),
+        intervalDays: days,
+      );
+      await put(review);
+      created.add(review);
+    }
+    return created;
+  }
+
   /// 记录本次主动回忆结果，并按结果生成下一次提醒。
   Future<LearningReview> completeReview(
     LearningReview review,

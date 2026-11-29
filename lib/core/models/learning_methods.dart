@@ -204,6 +204,9 @@ LearningMethodTemplate methodOf(LearningType type) =>
 
 List<int> intervalsOf(LearningType type) => methodOf(type).intervals;
 
+/// 学习计划闭环自检通过后的统一复习节点。
+const List<int> closureReviewIntervals = <int>[1, 3, 7, 15, 30];
+
 /// 主动回忆结果决定下一次复习间隔：顺畅 ×2（上限 60 天）、模糊保持、遗忘回到 1 天。
 int nextIntervalDays(int current, ReviewOutcome outcome) {
   switch (outcome) {
