@@ -5,7 +5,7 @@ import '../../app/theme/app_colors.dart';
 import '../../core/ai/ai_settings_controller.dart';
 import '../../core/state/ui_controller.dart';
 
-/// 全局 AI 浮窗球：可拖动并记忆位置；点开右侧/底部 AI 面板，设置可关闭。
+/// 全局 AI 浮窗球：可拖动、松手吸附左右边缘并记忆位置；设置可关闭。
 class AiFloatingButton extends StatefulWidget {
   const AiFloatingButton({super.key});
 
@@ -19,6 +19,7 @@ class _AiFloatingButtonState extends State<AiFloatingButton> {
 
   double? _x;
   double? _y;
+  bool _snapping = false;
 
   @override
   Widget build(BuildContext context) {
@@ -53,12 +54,21 @@ class _AiFloatingButtonState extends State<AiFloatingButton> {
       maxY,
     );
     final AppPalette palette = context.palette;
+    // 拖动中即时跟手；松手吸附与初始定位走 180ms 动画。
+    final bool animating = _x == null || _snapping;
 
-    return Positioned(
+    return AnimatedPositioned(
+      duration: animating
+          ? const Duration(milliseconds: 180)
+          : Duration.zero,
+      curve: Curves.easeOutCubic,
       left: x,
       top: y,
       child: GestureDetector(
         onTap: ui.openAi,
+        onPanStart: (DragStartDetails details) {
+          setState(() => _snapping = false);
+        },
         onPanUpdate: (DragUpdateDetails details) {
           setState(() {
             _x = (details.globalPosition.dx - _size / 2).clamp(_edge, maxX);
@@ -66,15 +76,26 @@ class _AiFloatingButtonState extends State<AiFloatingButton> {
           });
         },
         onPanEnd: (DragEndDetails details) async {
-          if (_x == null || _y == null) return;
+          final double? localX = _x;
+          final double? localY = _y;
+          if (localX == null || localY == null) return;
+          final double snappedX = (localX + _size / 2) < screen.width / 2
+              ? _edge
+              : screen.width - _size - _edge;
+          setState(() {
+            _snapping = true;
+            _x = snappedX;
+            _y = localY;
+          });
           await ai.saveFloatingPosition(
-            _x! / (screen.width - _size),
-            _y! / (screen.height - _size),
+            snappedX / (screen.width - _size),
+            localY / (screen.height - _size),
           );
           if (!mounted) return;
           setState(() {
             _x = null;
             _y = null;
+            _snapping = false;
           });
         },
         child: Material(
