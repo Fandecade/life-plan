@@ -5,7 +5,7 @@ import '../../app/theme/app_colors.dart';
 import '../../core/ai/ai_settings_controller.dart';
 import '../../core/state/ui_controller.dart';
 
-/// 全局 AI 浮窗球：可拖动、松手吸附左右边缘并记忆位置；设置可关闭。
+/// 全局 AI 浮窗球：可拖动、松手吸附四条边、长按隐藏；设置可关闭。
 class AiFloatingButton extends StatefulWidget {
   const AiFloatingButton({super.key});
 
@@ -66,6 +66,17 @@ class _AiFloatingButtonState extends State<AiFloatingButton> {
       top: y,
       child: GestureDetector(
         onTap: ui.openAi,
+        onLongPress: () async {
+          await ai.setFloatingButton(false);
+          if (!context.mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('已隐藏 AI 浮球，可在「设置 → AI 助手」重新开启'),
+              behavior: SnackBarBehavior.floating,
+              duration: Duration(seconds: 3),
+            ),
+          );
+        },
         onPanStart: (DragStartDetails details) {
           setState(() => _snapping = false);
         },
@@ -82,14 +93,17 @@ class _AiFloatingButtonState extends State<AiFloatingButton> {
           final double snappedX = (localX + _size / 2) < screen.width / 2
               ? _edge
               : screen.width - _size - _edge;
+          final double snappedY = (localY + _size / 2) < screen.height / 2
+              ? _edge
+              : screen.height - _size - _edge;
           setState(() {
             _snapping = true;
             _x = snappedX;
-            _y = localY;
+            _y = snappedY;
           });
           await ai.saveFloatingPosition(
             snappedX / (screen.width - _size),
-            localY / (screen.height - _size),
+            snappedY / (screen.height - _size),
           );
           if (!mounted) return;
           setState(() {
