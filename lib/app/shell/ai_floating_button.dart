@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -5,7 +7,7 @@ import '../../app/theme/app_colors.dart';
 import '../../core/ai/ai_settings_controller.dart';
 import '../../core/state/ui_controller.dart';
 
-/// 全局 AI 浮窗球：可拖动、松手吸附四条边、长按隐藏；设置可关闭。
+/// 全局 AI 浮窗球：可拖动、松手磁吸最近的一条边（另一轴保持自由）、长按隐藏。
 class AiFloatingButton extends StatefulWidget {
   const AiFloatingButton({super.key});
 
@@ -54,7 +56,7 @@ class _AiFloatingButtonState extends State<AiFloatingButton> {
       maxY,
     );
     final AppPalette palette = context.palette;
-    // 拖动中即时跟手；松手吸附与初始定位走 180ms 动画。
+    // 拖动中即时跟手；松手磁吸与初始定位走 180ms 动画。
     final bool animating = _x == null || _snapping;
 
     return AnimatedPositioned(
@@ -90,12 +92,26 @@ class _AiFloatingButtonState extends State<AiFloatingButton> {
           final double? localX = _x;
           final double? localY = _y;
           if (localX == null || localY == null) return;
-          final double snappedX = (localX + _size / 2) < screen.width / 2
-              ? _edge
-              : screen.width - _size - _edge;
-          final double snappedY = (localY + _size / 2) < screen.height / 2
-              ? _edge
-              : screen.height - _size - _edge;
+
+          final double right = screen.width - _size - _edge;
+          final double bottom = screen.height - _size - _edge;
+          final double distanceX = math.min(localX - _edge, right - localX);
+          final double distanceY = math.min(localY - _edge, bottom - localY);
+
+          final double snappedX;
+          final double snappedY;
+          if (distanceX <= distanceY) {
+            snappedX = (localX + _size / 2) < screen.width / 2
+                ? _edge
+                : right;
+            snappedY = localY;
+          } else {
+            snappedX = localX;
+            snappedY = (localY + _size / 2) < screen.height / 2
+                ? _edge
+                : bottom;
+          }
+
           setState(() {
             _snapping = true;
             _x = snappedX;
