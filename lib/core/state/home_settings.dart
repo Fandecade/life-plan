@@ -13,6 +13,7 @@ enum HomeCard {
   trend,
   weekly,
   capability,
+  insight,
 }
 
 extension HomeCardMeta on HomeCard {
@@ -37,6 +38,8 @@ extension HomeCardMeta on HomeCard {
         return '近四周对比';
       case HomeCard.capability:
         return '能力投入分布';
+      case HomeCard.insight:
+        return '本周规律';
     }
   }
 
@@ -61,10 +64,12 @@ extension HomeCardMeta on HomeCard {
         return '最近四周的任务与学习对比';
       case HomeCard.capability:
         return '近 30 天完成任务的能力占比';
+      case HomeCard.insight:
+        return '最近一条复盘规律卡与验证次数';
     }
   }
 
-  bool get defaultEnabled => index < 6;
+  bool get defaultEnabled => index < 6 || this == HomeCard.insight;
 
   bool get isChart =>
       this == HomeCard.trend ||

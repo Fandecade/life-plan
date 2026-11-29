@@ -34,6 +34,7 @@ void main() {
         projects: bootstrap.projects,
         habits: bootstrap.foggHabits,
         reviewLogs: bootstrap.reviewLogs,
+        insights: bootstrap.insights,
       ),
       actions: bootstrap.actions,
       visions: bootstrap.visions,

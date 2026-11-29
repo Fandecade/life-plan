@@ -225,6 +225,7 @@ class AppBootstrap {
       projects: projects,
       habits: foggHabits,
       reviewLogs: reviewLogs,
+      insights: insights,
     );
     final AiToolRegistry aiTools = AiToolRegistry(
       context: aiContext,

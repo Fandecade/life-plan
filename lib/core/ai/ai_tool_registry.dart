@@ -94,6 +94,16 @@ class AiToolRegistry {
         'properties': <String, dynamic>{},
       },
     ),
+    const AiToolSpec(
+      name: 'list_insights',
+      description: '获取最近沉淀的规律卡（当…用…有效 + 边界 + 验证/推翻次数）。',
+      parameters: <String, dynamic>{
+        'type': 'object',
+        'properties': <String, dynamic>{
+          'limit': <String, dynamic>{'type': 'integer'},
+        },
+      },
+    ),
     AiToolSpec(
       name: 'create_vision',
       description: '生成愿景草稿（用户确认后才创建）。',
@@ -627,6 +637,23 @@ class AiToolRegistry {
                   'blockers': log.blockersText,
                   'adjustments': log.adjustmentsText,
                   'focus': log.focusText,
+                },
+              )
+              .toList(growable: false),
+        };
+      case 'list_insights':
+        final int limit = (arguments['limit'] as num?)?.toInt() ?? 20;
+        return <String, dynamic>{
+          'items': context.insights.all
+              .take(limit.clamp(1, 50))
+              .map(
+                (Insight item) => <String, dynamic>{
+                  'situation': item.situation,
+                  'approach': item.approach,
+                  'boundary': item.boundary,
+                  'verified': item.verifiedCount,
+                  'refuted': item.refutedCount,
+                  'periodKey': item.periodKey,
                 },
               )
               .toList(growable: false),

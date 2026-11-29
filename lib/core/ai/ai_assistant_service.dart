@@ -27,7 +27,8 @@ class AiAssistantService extends ChangeNotifier {
       '4. 一次回复里不要重复生成同一项草稿；生成后向用户简要说明将创建什么。\n'
       '5. 回答使用简体中文，先给结论，再给理由/步骤，避免空话。\n'
       '6. 信息不足时先问 1-2 个关键问题，不要假设。\n'
-      '7. 生成学习计划时调用 create_learning_plan：3–5 个阶段、每阶段 2–4 步、总步骤不超过 12；每步必须包含 purpose、actions、outputPrompt、completionCriteria；首次只生成完整阶段路线与当前阶段步骤。需要调整后续时调用 regenerate_followup_steps，不要推翻已完成阶段。';
+      '7. 生成学习计划时调用 create_learning_plan：3–5 个阶段、每阶段 2–4 步、总步骤不超过 12；每步必须包含 purpose、actions、outputPrompt、completionCriteria；首次只生成完整阶段路线与当前阶段步骤。需要调整后续时调用 regenerate_followup_steps，不要推翻已完成阶段。\n'
+      '8. 需要引用历史规律或复盘卡点时，先调用 list_insights 与 get_review_summary，不要凭空编造。';
 
   final AiSettingsController _settings;
   final AiToolRegistry _tools;

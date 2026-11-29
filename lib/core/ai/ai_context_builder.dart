@@ -12,6 +12,7 @@ class AiContextBuilder {
     required this.projects,
     required this.habits,
     required this.reviewLogs,
+    required this.insights,
   });
 
   final VisionRepository visions;
@@ -21,6 +22,7 @@ class AiContextBuilder {
   final ProjectRepository projects;
   final FoggHabitRepository habits;
   final ReviewLogRepository reviewLogs;
+  final InsightRepository insights;
 
   Map<String, dynamic> buildSnapshot({DateTime? now}) {
     final DateTime today = now ?? DateTime.now();
@@ -131,15 +133,15 @@ class AiContextBuilder {
             },
           )
           .toList(growable: false),
-      'recentReviews': reviewLogs.all
-          .take(3)
+      'recentInsights': insights.all
+          .take(5)
           .map(
-            (ReviewLog log) => <String, dynamic>{
-              'period': log.periodKey,
-              'type': log.periodType.label,
-              'wins': log.winsText,
-              'blockers': log.blockersText,
-              'adjustments': log.adjustmentsText,
+            (Insight item) => <String, dynamic>{
+              'situation': item.situation,
+              'approach': item.approach,
+              'boundary': item.boundary,
+              'verified': item.verifiedCount,
+              'refuted': item.refutedCount,
             },
           )
           .toList(growable: false),

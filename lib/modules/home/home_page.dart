@@ -178,6 +178,8 @@ class _HomePageState extends State<HomePage> {
           shares: dashboard.capabilityShares(),
           size: size,
         );
+      case HomeCard.insight:
+        return _InsightCard(size: size);
     }
   }
 
@@ -1072,6 +1074,32 @@ class _CapabilityCard extends StatelessWidget {
       subtitle: '近 30 天完成任务的占比',
       padding: size.padding,
       child: CapabilityRing(shares: shares),
+    );
+  }
+}
+
+/// 本周规律卡：展示最近一条规律卡与验证次数。
+class _InsightCard extends StatelessWidget {
+  const _InsightCard({required this.size});
+
+  final HomeCardSize size;
+
+  @override
+  Widget build(BuildContext context) {
+    final List<Insight> all = context.watch<InsightRepository>().all;
+    final Insight? insight = all.isEmpty ? null : all.first;
+    return HomeChartCard(
+      title: '本周规律',
+      subtitle: insight == null
+          ? '周复盘写「当…用…」即可生成'
+          : '验证 ${insight.verifiedCount} · 推翻 ${insight.refutedCount}',
+      padding: size.padding,
+      child: Text(
+        insight?.sentence ?? '还没有规律卡',
+        maxLines: 3,
+        overflow: TextOverflow.ellipsis,
+        style: context.texts.bodyMedium,
+      ),
     );
   }
 }
