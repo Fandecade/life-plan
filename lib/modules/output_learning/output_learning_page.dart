@@ -204,6 +204,18 @@ class _OutputLearningPageState extends State<OutputLearningPage> {
     List<ActionItem> actions,
   ) {
     final List<Widget> widgets = <Widget>[];
+    final List<LearningPlan> soloPlans = <LearningPlan>[
+      for (final LearningPlan plan in context
+          .read<LearningPlanRepository>()
+          .all)
+        if ((plan.taskId ?? '').isEmpty &&
+            plan.status != LearningPlanStatus.completed &&
+            plan.scheduledDate != null)
+          plan,
+    ]..sort(
+      (LearningPlan a, LearningPlan b) =>
+          a.scheduledDate!.compareTo(b.scheduledDate!),
+    );
     if (draftSessions.isNotEmpty) {
       widgets.add(SectionHeader(title: '进行中 · ${draftSessions.length}'));
       widgets.add(const SizedBox(height: AppSpacing.sm));
@@ -267,6 +279,34 @@ class _OutputLearningPageState extends State<OutputLearningPage> {
                 dense: true,
                 icon: Icons.event_outlined,
                 onTap: () => _rescheduleTask(task),
+              ),
+            ],
+          ),
+        );
+        widgets.add(const SizedBox(height: AppSpacing.sm));
+      }
+    }
+
+    if (soloPlans.isNotEmpty) {
+      widgets.add(const SizedBox(height: AppSpacing.md));
+      widgets.add(SectionHeader(title: '独立学习 · ${soloPlans.length}'));
+      widgets.add(const SizedBox(height: AppSpacing.sm));
+      for (final LearningPlan plan in soloPlans) {
+        widgets.add(
+          _taskCard(
+            context,
+            title: plan.title,
+            scenario: plan.scenario,
+            meta:
+                '独立学习 · 计划于 ${AppDate.monthDayLabel(plan.scheduledDate!)}',
+            actionLabel: '开始',
+            onTap: () => openLearningPlanDetail(context, plan.id),
+            extras: <Widget>[
+              AppChip(
+                label: '排期',
+                dense: true,
+                icon: Icons.event_outlined,
+                onTap: () => _reschedulePlan(plan),
               ),
             ],
           ),
@@ -530,6 +570,10 @@ class _OutputLearningPageState extends State<OutputLearningPage> {
       return;
     }
     if (plan == null) return;
+    await _reschedulePlan(plan);
+  }
+
+  Future<void> _reschedulePlan(LearningPlan plan) async {
     final SchedulePickResult? result = await pickScheduleResult(
       context,
       initialDate: plan.scheduledDate ?? DateTime.now(),

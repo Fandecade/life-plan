@@ -617,7 +617,7 @@ class ReviewService {
         ReviewItem(
           id: 'review:${review.id}',
           kind: ReviewItemKind.overdueReview,
-          title: '复习：${task?.title ?? '学习任务'}',
+          title: '复习：${_learningTitleOf(review.actionItemId)}',
           subtitle: '逾期 $overdueDays 天 · 第 ${review.intervalDays} 天节点',
           review: review,
           task: task,
@@ -733,9 +733,8 @@ class ReviewService {
     DateTime start, {
     int minutes = 15,
   }) async {
-    final ActionItem? task = actions.byId(review.actionItemId);
     final TimeBlock block = TimeBlock.create(
-      title: '间隔复习：${task?.title ?? '学习任务'}',
+      title: '间隔复习：${_learningTitleOf(review.actionItemId)}',
       startAt: start,
       endAt: start.add(Duration(minutes: minutes)),
       learningReviewId: review.id,
@@ -790,9 +789,8 @@ class ReviewService {
     final DateTime base = AppDate.startOfDay(
       day ?? DateTime.now().add(const Duration(days: 1)),
     );
-    final ActionItem? task = actions.byId(review.actionItemId);
     return blocks.schedule(
-      title: '碎片复习：${task?.title ?? '学习任务'}',
+      title: '碎片复习：${_learningTitleOf(review.actionItemId)}',
       startAt: DateTime(base.year, base.month, base.day, 12, 30),
       durationMinutes: 10,
       learningReviewId: review.id,
@@ -842,18 +840,16 @@ class ReviewService {
     return result;
   }
 
-  /// 年度成果精选：窗口内完成的输出式学习任务 + 输出摘要。
+  /// 年度成果精选：窗口内完成的输出（任务型 + 独立学习）。
   List<LearningHighlight> annualHighlights(ReviewWindow window) {
     final List<ActionItem> items = actions.all
-        .where((ActionItem item) =>
-            item.executionMode == ExecutionMode.outputLearning &&
-            item.isCompleted &&
-            window.contains(item.completedAt ?? item.updatedAt))
-        .toList()
-      ..sort((ActionItem a, ActionItem b) =>
-          (b.completedAt ?? b.updatedAt).compareTo(
-            a.completedAt ?? a.updatedAt,
-          ));
+        .where(
+          (ActionItem item) =>
+              item.executionMode == ExecutionMode.outputLearning &&
+              item.isCompleted &&
+              window.contains(item.completedAt ?? item.updatedAt),
+        )
+        .toList();
 
     final List<LearningHighlight> result = <LearningHighlight>[];
     for (final ActionItem item in items) {
@@ -866,20 +862,53 @@ class ReviewService {
         final String output = _firstOutput(finished.last.stepOutputsJson);
         if (output.isNotEmpty) summary = output;
       }
-      if (summary.length > 80) {
-        summary = '${summary.substring(0, 80)}…';
-      }
       result.add(
         LearningHighlight(
           actionItemId: item.id,
           title: item.title,
           completedAt: item.completedAt ?? item.updatedAt,
-          summary: summary,
+          summary: _shortSummary(summary),
         ),
       );
-      if (result.length >= 6) break;
     }
-    return result;
+    for (final LearningSession session in sessions.all) {
+      if (!session.isFinished) continue;
+      final DateTime at = session.completedAt ?? session.updatedAt;
+      if (!window.contains(at)) continue;
+      final LearningPlan? plan = learningPlans.byId(session.planId);
+      if (plan == null || (plan.taskId ?? '').isNotEmpty) continue;
+      result.add(
+        LearningHighlight(
+          actionItemId: session.actionItemId,
+          title: plan.title,
+          completedAt: at,
+          summary: _shortSummary(_firstOutput(session.stepOutputsJson)),
+        ),
+      );
+    }
+    result.sort(
+      (LearningHighlight a, LearningHighlight b) =>
+          b.completedAt.compareTo(a.completedAt),
+    );
+    return result.take(6).toList(growable: false);
+  }
+
+  String _shortSummary(String raw) {
+    final String text = raw.trim();
+    if (text.isEmpty) return '（无输出摘要）';
+    return text.length > 80 ? '${text.substring(0, 80)}…' : text;
+  }
+
+  /// 学习标题：优先任务名，独立学习回退到计划标题。
+  String _learningTitleOf(String actionItemId) {
+    final ActionItem? task = actions.byId(actionItemId);
+    if (task != null && task.title.trim().isNotEmpty) return task.title;
+    for (final LearningSession session in sessions.all) {
+      if (session.actionItemId != actionItemId) continue;
+      final LearningPlan? plan = learningPlans.byId(session.planId);
+      if (plan != null && plan.title.trim().isNotEmpty) return plan.title;
+    }
+    return '学习任务';
   }
 
   /// 解析学习会话里的卡点速记与输出关键词，得到可回炉的盲区片段。
@@ -888,7 +917,7 @@ class ReviewService {
     for (final LearningSession session in sessions.all) {
       final DateTime at = session.completedAt ?? session.updatedAt;
       if (!window.contains(at)) continue;
-      final ActionItem? task = actions.byId(session.actionItemId);
+
       final List<Map<String, dynamic>> entries = _entriesOf(
         session.stepOutputsJson,
       );
@@ -912,7 +941,7 @@ class ReviewService {
           LearningBlindSpot(
             sessionId: session.id,
             actionItemId: session.actionItemId,
-            title: task?.title ?? '学习内容',
+            title: _learningTitleOf(session.actionItemId),
             text: piece,
             source: BlindSpotSource.marked,
           ),
@@ -923,7 +952,7 @@ class ReviewService {
           LearningBlindSpot(
             sessionId: session.id,
             actionItemId: session.actionItemId,
-            title: task?.title ?? '学习内容',
+            title: _learningTitleOf(session.actionItemId),
             text: piece,
             source: BlindSpotSource.suggested,
           ),

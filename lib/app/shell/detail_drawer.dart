@@ -721,6 +721,13 @@ class _ActionItemDetailDrawerState extends State<ActionItemDetailDrawer> {
     );
     if (confirmed != true || !mounted) return;
     await context.read<ActionItemRepository>().softDelete(item.id);
+    final LearningPlanRepository plans = context
+        .read<LearningPlanRepository>();
+    for (final LearningPlan plan in plans.all.toList(growable: false)) {
+      if (plan.taskId == item.id) {
+        await plans.put(plan.copyWith(clearTaskId: true));
+      }
+    }
     if (!mounted) return;
     context.read<UiController>().closeDetail();
   }

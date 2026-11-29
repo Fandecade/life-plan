@@ -20,6 +20,7 @@ class NotificationService {
   static const String taskCategory = 'reminder_task';
   static const String habitCategory = 'reminder_habit';
   static const String countdownCategory = 'reminder_countdown';
+  static const String learningCategory = 'reminder_learning';
 
   final ReminderService reminders;
   final ReminderSettings settings;
@@ -98,6 +99,25 @@ class NotificationService {
               DarwinNotificationAction.plain(
                 'open',
                 '知道了',
+                options: const <DarwinNotificationActionOption>{
+                  DarwinNotificationActionOption.foreground,
+                },
+              ),
+              DarwinNotificationAction.plain(
+                'snooze',
+                '稍后 10 分钟',
+                options: const <DarwinNotificationActionOption>{
+                  DarwinNotificationActionOption.foreground,
+                },
+              ),
+            ],
+          ),
+          DarwinNotificationCategory(
+            learningCategory,
+            actions: <DarwinNotificationAction>[
+              DarwinNotificationAction.plain(
+                'open',
+                '去复习',
                 options: const <DarwinNotificationActionOption>{
                   DarwinNotificationActionOption.foreground,
                 },
@@ -209,10 +229,10 @@ class NotificationService {
                     showsUserInterface: true,
                   ),
                 ]
-              : const <AndroidNotificationAction>[
+              : <AndroidNotificationAction>[
                   AndroidNotificationAction(
                     'open',
-                    '去打卡',
+                    event.actionLabel,
                     showsUserInterface: true,
                   ),
                   AndroidNotificationAction(
@@ -225,6 +245,8 @@ class NotificationService {
     final DarwinNotificationDetails darwin = DarwinNotificationDetails(
       categoryIdentifier: event.kind == ReminderKind.countdown
           ? countdownCategory
+          : event.kind == ReminderKind.learningReview
+          ? learningCategory
           : (event.canComplete ? taskCategory : habitCategory),
       presentAlert: false,
       presentSound: true,

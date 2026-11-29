@@ -407,6 +407,7 @@ class LearningPlan extends SyncEntity {
   LearningPlan copyWith({
     String? title,
     String? taskId,
+    bool clearTaskId = false,
     DateTime? scheduledDate,
     bool clearScheduledDate = false,
     String? goal,
@@ -427,7 +428,7 @@ class LearningPlan extends SyncEntity {
     id: id,
     createdAt: createdAt,
     updatedAt: updatedAt ?? DateTime.now(),
-    taskId: taskId ?? this.taskId,
+    taskId: clearTaskId ? null : (taskId ?? this.taskId),
     scheduledDate: clearScheduledDate
         ? null
         : (scheduledDate ?? this.scheduledDate),

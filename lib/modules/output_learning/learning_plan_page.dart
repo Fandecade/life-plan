@@ -164,6 +164,9 @@ class _PlanDetailPage extends StatelessWidget {
       );
     }
 
+    final ActionItem? boundTask = (plan.taskId ?? '').isEmpty
+        ? null
+        : context.watch<ActionItemRepository>().byId(plan.taskId!);
     return Scaffold(
       backgroundColor: palette.background,
       appBar: AppBar(
@@ -181,6 +184,24 @@ class _PlanDetailPage extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.lg),
         children: <Widget>[
+          if (boundTask != null) ...<Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    '绑定任务：${boundTask.title}',
+                    style: context.texts.bodySmall,
+                  ),
+                ),
+                AppGhostButton(
+                  label: '解绑',
+                  dense: true,
+                  onPressed: () => _unbindTask(context, plan),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+          ],
           if (plan.goal.trim().isNotEmpty)
             Text(plan.goal, style: context.texts.bodyMedium),
           if (plan.basics.trim().isNotEmpty) ...<Widget>[
@@ -427,6 +448,12 @@ class _PlanDetailPage extends StatelessWidget {
             ? LearningPlanStatus.confirmed
             : plan.status,
       ),
+    );
+  }
+
+  Future<void> _unbindTask(BuildContext context, LearningPlan plan) async {
+    await context.read<LearningPlanRepository>().put(
+      plan.copyWith(clearTaskId: true),
     );
   }
 

@@ -188,6 +188,7 @@ class AppBootstrap {
       schedules: schedules,
       routineService: routines,
       countdowns: countdowns,
+      learningReviews: learningReviews,
       settingsBox: db.settings,
     );
     final NotificationService notifications = NotificationService(

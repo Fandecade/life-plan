@@ -185,6 +185,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         ui.setRoute(AppRoutes.home);
       case ReminderKind.habitDigest:
         ui.setRoute(AppRoutes.foggHabit);
+      case ReminderKind.learningReview:
+        final String? reviewId = event.reviewId;
+        if (reviewId != null) ui.openReview(reviewId);
     }
   }
 

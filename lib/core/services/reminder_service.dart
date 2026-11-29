@@ -19,6 +19,7 @@ enum ReminderKind {
   habitDigest,
   countdown,
   dueTask,
+  learningReview,
 }
 
 /// 一条待展示的提醒。只描述「提醒什么、什么时候、能做什么」，
@@ -34,6 +35,7 @@ class ReminderEvent {
     this.blockIds = const <String>[],
     this.taskId,
     this.routineId,
+    this.reviewId,
     this.pendingCount = 0,
   });
 
@@ -56,11 +58,16 @@ class ReminderEvent {
   final String? taskId;
   final String? routineId;
 
+  /// 间隔复习提醒对应的 LearningReview。
+  final String? reviewId;
+
   /// 微习惯汇总里未完成的数量。
   final int pendingCount;
 
   bool get canComplete =>
-      kind != ReminderKind.habitDigest && kind != ReminderKind.countdown;
+      kind != ReminderKind.habitDigest &&
+      kind != ReminderKind.countdown &&
+      kind != ReminderKind.learningReview;
 
   String get actionLabel {
     switch (kind) {
@@ -68,6 +75,8 @@ class ReminderEvent {
         return '去打卡';
       case ReminderKind.countdown:
         return '知道了';
+      case ReminderKind.learningReview:
+        return '去复习';
       default:
         return '完成';
     }
@@ -83,6 +92,7 @@ class ReminderEvent {
         'blockIds': blockIds,
         'taskId': taskId,
         'routineId': routineId,
+        'reviewId': reviewId,
         'pendingCount': pendingCount,
       };
 
@@ -105,6 +115,7 @@ class ReminderEvent {
           : const <String>[],
       taskId: json['taskId'] as String?,
       routineId: json['routineId'] as String?,
+      reviewId: json['reviewId'] as String?,
       pendingCount: json['pendingCount'] as int? ?? 0,
     );
   }
@@ -126,6 +137,7 @@ class ReminderService {
     required this.schedules,
     required this.routineService,
     required this.countdowns,
+    required this.learningReviews,
     required this.settingsBox,
     this.grace = const Duration(minutes: 30),
   });
@@ -143,6 +155,7 @@ class ReminderService {
   final ScheduleService schedules;
   final RoutineService routineService;
   final CountdownRepository countdowns;
+  final LearningReviewRepository learningReviews;
   final Box<dynamic> settingsBox;
 
   /// 应用重启或回到前台时，允许补发的最大延迟。
@@ -344,6 +357,7 @@ class ReminderService {
       }
     }
 
+    plan.addAll(_learningReviewEvents(current, end, dueNow: false));
     plan.sort((ReminderEvent a, ReminderEvent b) => a.at.compareTo(b.at));
     return plan;
   }
@@ -592,6 +606,18 @@ class ReminderService {
       }
     }
 
+    for (final ReminderEvent event in _learningReviewEvents(
+      current,
+      current,
+      dueNow: true,
+    )) {
+      if (sent.containsKey(event.key) || produced.contains(event.key)) {
+        continue;
+      }
+      due.add(event);
+      produced.add(event.key);
+    }
+
     if (due.isNotEmpty) {
       for (final ReminderEvent event in due) {
         sent[event.key] = current.toIso8601String();
@@ -639,6 +665,8 @@ class ReminderService {
         return;
       case ReminderKind.habitDigest:
         return;
+      case ReminderKind.learningReview:
+        return;
     }
   }
 
@@ -667,6 +695,42 @@ class ReminderService {
     );
     snoozed[event.key] = next.toJson();
     await _writeJsonMap(_snoozeKey, snoozed);
+  }
+
+  /// 间隔复习提醒：到期当天 09:00 提醒一次，点击进入该条复习。
+  List<ReminderEvent> _learningReviewEvents(
+    DateTime current,
+    DateTime until, {
+    required bool dueNow,
+  }) {
+    final List<ReminderEvent> events = <ReminderEvent>[];
+    for (final LearningReview review in learningReviews.all) {
+      if (review.isDone) continue;
+      final DateTime remindAt = DateTime(
+        review.dueDate.year,
+        review.dueDate.month,
+        review.dueDate.day,
+        9,
+      );
+      if (dueNow) {
+        if (!_isDue(remindAt, current)) continue;
+      } else {
+        if (remindAt.isBefore(current) || remindAt.isAfter(until)) continue;
+      }
+      final ActionItem? task = actions.byId(review.actionItemId);
+      events.add(
+        ReminderEvent(
+          key: 'lr:${review.id}',
+          kind: ReminderKind.learningReview,
+          at: dueNow ? current : remindAt,
+          title: '间隔复习：${task?.title ?? '学习任务'}',
+          subtitle: '到期 · 间隔 ${review.intervalDays} 天',
+          taskId: task?.id,
+          reviewId: review.id,
+        ),
+      );
+    }
+    return events;
   }
 
   bool _isDue(DateTime remindAt, DateTime now) {

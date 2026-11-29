@@ -451,6 +451,7 @@ class AiDraftApplier {
               createdBy: 'ai',
             );
             await learningPlans.put(plan);
+            await _enableLearningMode(task);
             _undo.add(_UndoOp(_UndoKind.plan, plan.id));
             created++;
           case 'create_learning_plan':
@@ -478,6 +479,7 @@ class AiDraftApplier {
               createdBy: 'ai',
             );
             await learningPlans.put(plan);
+            await _enableLearningMode(task);
             _undo.add(_UndoOp(_UndoKind.plan, plan.id));
             created++;
           case 'regenerate_followup_steps':
@@ -731,6 +733,16 @@ class AiDraftApplier {
       if (_key(project.title) == _key(title)) return project;
     }
     return null;
+  }
+
+  /// 绑定的任务切换为「输出式学习」，让它进入学习列表。
+  Future<void> _enableLearningMode(ActionItem? task) async {
+    if (task == null || task.executionMode == ExecutionMode.outputLearning) {
+      return;
+    }
+    await actions.save(
+      task.copyWith(executionMode: ExecutionMode.outputLearning),
+    );
   }
 
   ActionItem? _findTaskEntity(String title) {

@@ -363,4 +363,41 @@ void main() {
       isTrue,
     );
   });
+
+  test('间隔复习当天 09:00 提醒，可进入复习且不显示完成按钮', () async {
+    final ActionItem task = await bootstrap.actions.create(
+      title: '复习提醒任务',
+    );
+    final LearningSession session = LearningSession.create(
+      actionItemId: task.id,
+      title: task.title,
+    );
+    await bootstrap.learningSessions.put(session);
+    await bootstrap.learningReviews.put(
+      LearningReview.create(
+        sessionId: session.id,
+        actionItemId: task.id,
+        dueDate: today,
+        intervalDays: 1,
+      ),
+    );
+
+    final List<ReminderEvent> ticked = bootstrap.reminders
+        .tick(now: at(9, 5))
+        .where((ReminderEvent event) => event.reviewId != null)
+        .toList(growable: false);
+    expect(ticked, hasLength(1));
+    final ReminderEvent event = ticked.single;
+    expect(event.kind, ReminderKind.learningReview);
+    expect(event.title, contains('复习提醒任务'));
+    expect(event.subtitle, contains('间隔 1 天'));
+    expect(event.canComplete, isFalse);
+    expect(event.actionLabel, '去复习');
+
+    final List<ReminderEvent> upcoming = bootstrap.reminders
+        .upcoming(now: at(8, 0), days: 1)
+        .where((ReminderEvent item) => item.reviewId == event.reviewId)
+        .toList(growable: false);
+    expect(upcoming, hasLength(1));
+  });
 }

@@ -480,6 +480,7 @@ class _LearningPlanExecutionPageState extends State<LearningPlanExecutionPage> {
     }
     if (allDone && finishSession) {
       await _createReviews(nextSession.id, nextSession.actionItemId);
+      await _closeBoundTask(plan);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -493,6 +494,22 @@ class _LearningPlanExecutionPageState extends State<LearningPlanExecutionPage> {
       return;
     }
     setState(() => _stepId = null);
+  }
+
+  /// 计划闭环通过后回写绑定任务：简短/项目档直接完成，完整档进入待巩固。
+  Future<void> _closeBoundTask(LearningPlan plan) async {
+    final String? taskId = plan.taskId;
+    if (taskId == null || taskId.isEmpty) return;
+    final ActionItemRepository actions = context.read<ActionItemRepository>();
+    final ActionItem? task = actions.byId(taskId);
+    if (task == null || task.isCompleted) return;
+    final bool completeNow =
+        plan.closureMode == LearningClosureMode.quick ||
+        plan.scenario == LearningScenario.project;
+    await actions.setStatus(
+      taskId,
+      completeNow ? ActionItemStatus.completed : ActionItemStatus.consolidating,
+    );
   }
 
   Future<void> _createReviews(String sessionId, String actionItemId) async {
