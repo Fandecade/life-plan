@@ -8,6 +8,7 @@ import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_theme.dart';
 import '../../core/database/repositories.dart';
 import '../../core/models/models.dart';
+import '../../core/services/deletion_service.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/app_chip.dart';
@@ -352,13 +353,13 @@ class _ProjectDialogState extends State<_ProjectDialog> {
           ),
         ],
         child: Text(
-          '项目采用软删除，历史数据仍保留在本地；关联任务不会被删除。',
+          '项目将从本地永久删除；关联任务会解除「所属项目」，任务本身不删除。',
           style: sheetContext.texts.bodyMedium,
         ),
       ),
     );
     if (confirmed != true || !mounted) return;
-    await context.read<ProjectRepository>().softDelete(project.id);
+    await context.read<DeletionService>().deleteProject(project.id);
     if (!mounted) return;
     Navigator.of(context).pop(true);
   }

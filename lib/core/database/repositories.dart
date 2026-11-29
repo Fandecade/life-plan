@@ -87,6 +87,20 @@ class JsonEntityRepository<T extends SyncEntity> extends ChangeNotifier {
     SyncHook.record(entityName, map);
   }
 
+  /// 物理删除：先留下同步删除变更，再把本地记录彻底移除。
+  ///
+  /// 用于「直接删除、本地不留」的入口；远端与其他设备仍能收到删除。
+  Future<void> purge(String id) async {
+    final Map<String, dynamic>? map = _readMap(id);
+    if (map == null) return;
+    final String now = DateTime.now().toIso8601String();
+    map['deletedAt'] = now;
+    map['updatedAt'] = now;
+    map['syncStatus'] = SyncStatus.pendingDelete.name;
+    SyncHook.record(entityName, map);
+    await _box.delete(id);
+  }
+
   Map<String, dynamic>? _readMap(String id) {
     final String? raw = _box.get(id);
     if (raw == null) return null;

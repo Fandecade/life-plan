@@ -5,6 +5,7 @@ import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_theme.dart';
 import '../../core/database/repositories.dart';
 import '../../core/models/models.dart';
+import '../../core/services/deletion_service.dart';
 import '../../core/services/habit_service.dart';
 import '../../core/utils/date_utils.dart';
 import '../../core/widgets/app_button.dart';
@@ -664,9 +665,9 @@ class _FoggHabitPageState extends State<FoggHabitPage> {
               habit.copyWith(isActive: false),
             );
       case 'delete':
-        await context.read<FoggHabitRepository>().softDelete(habit.id);
+        await context.read<DeletionService>().deleteHabit(habit.id);
         if (!mounted) return;
-        _toast('已删除「${habit.tinyBehavior}」，历史打卡仍保留');
+        _toast('已删除「${habit.tinyBehavior}」及其打卡记录');
     }
   }
 

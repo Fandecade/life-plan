@@ -7,6 +7,7 @@ import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_theme.dart';
 import '../../core/database/repositories.dart';
 import '../../core/models/models.dart';
+import '../../core/services/deletion_service.dart';
 
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_card.dart';
@@ -493,11 +494,14 @@ class _PlanDetailPage extends StatelessWidget {
             onPressed: () => Navigator.of(sheetContext).pop(true),
           ),
         ],
-        child: Text('计划相关的学习会话与成果不会被删除。', style: sheetContext.texts.bodyMedium),
+        child: Text(
+          '计划及其学习会话、复习节点与复习排期会从本地永久删除；成果记录保留。',
+          style: sheetContext.texts.bodyMedium,
+        ),
       ),
     );
     if (confirmed != true || !context.mounted) return;
-    await context.read<LearningPlanRepository>().softDelete(plan.id);
+    await context.read<DeletionService>().deletePlan(plan.id);
     if (!context.mounted) return;
     Navigator.of(context).pop();
   }

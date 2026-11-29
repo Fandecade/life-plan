@@ -6,6 +6,7 @@ import '../../app/theme/app_theme.dart';
 import '../../app/theme/ui_style.dart';
 import '../../core/database/repositories.dart';
 import '../../core/models/models.dart';
+import '../../core/services/deletion_service.dart';
 import '../../core/state/ui_controller.dart';
 import '../../core/state/ui_style_controller.dart';
 import '../../core/widgets/app_button.dart';
@@ -692,33 +693,11 @@ class _VisionMapPageState extends State<VisionMapPage>
   Future<void> _deleteVision(Vision vision) async {
     final bool ok = await _confirm(
       title: '删除整个愿景？',
-      message: '将同时软删除其下的能力与任务，数据仍保留在本地以便二期同步。',
+      message: '将永久删除其下的能力、任务及全部关联数据，本地不保留。',
     );
     if (!ok || !mounted) return;
 
-    final CapabilityRepository capabilityRepo = context
-        .read<CapabilityRepository>();
-    final ActionItemRepository actionRepo = context
-        .read<ActionItemRepository>();
-    final List<Capability> capabilities = capabilityRepo.forVision(vision.id);
-    final Set<String> capabilityIds = capabilities
-        .map((Capability item) => item.id)
-        .toSet();
-    final List<ActionItem> tasks = actionRepo.all
-        .where(
-          (ActionItem item) =>
-              item.capabilityId != null &&
-              capabilityIds.contains(item.capabilityId),
-        )
-        .toList(growable: false);
-
-    for (final ActionItem item in tasks) {
-      await actionRepo.softDelete(item.id);
-    }
-    for (final Capability capability in capabilities) {
-      await capabilityRepo.softDelete(capability.id);
-    }
-    await context.read<VisionRepository>().softDelete(vision.id);
+    await context.read<DeletionService>().deleteVision(vision.id);
     if (!mounted) return;
     setState(() {
       if (_activeVisionId == vision.id) _activeVisionId = null;
@@ -849,14 +828,11 @@ class _VisionMapPageState extends State<VisionMapPage>
     final bool ok = await _confirm(
       title: '删除这个任务？',
       message: descendants.isEmpty
-          ? '任务采用软删除，数据仍保留在本地以便二期同步。'
-          : '其下 ${descendants.length} 个子任务也会一并软删除。',
+          ? '任务将从本地永久删除，时间盒排期、学习计划、成果与复盘行动项一并清除。'
+          : '其下 ${descendants.length} 个子任务及其排期、学习计划、成果与复盘行动项也会一并永久删除。',
     );
     if (!ok || !mounted) return;
-    for (final ActionItem child in descendants) {
-      await repo.softDelete(child.id);
-    }
-    await repo.softDelete(item.id);
+    await context.read<DeletionService>().deleteTask(item.id);
     if (!mounted) return;
     _toast('任务已删除');
   }
@@ -895,15 +871,10 @@ class _VisionMapPageState extends State<VisionMapPage>
   ) async {
     final bool ok = await _confirm(
       title: '删除这个能力？',
-      message: '其下的 ${tasks.length} 个任务也会一并软删除。',
+      message: '其下的 ${tasks.length} 个任务及其排期、学习计划、成果与项目关联也会一并永久删除。',
     );
     if (!ok || !mounted) return;
-    final ActionItemRepository actionRepo = context
-        .read<ActionItemRepository>();
-    for (final ActionItem item in tasks) {
-      await actionRepo.softDelete(item.id);
-    }
-    await context.read<CapabilityRepository>().softDelete(capability.id);
+    await context.read<DeletionService>().deleteCapability(capability.id);
     if (!mounted) return;
     _toast('能力已删除');
   }

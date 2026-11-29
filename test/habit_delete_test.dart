@@ -38,7 +38,7 @@ void main() {
     }
   });
 
-  testWidgets('右键习惯卡片可删除微习惯，历史打卡保留', (WidgetTester tester) async {
+  testWidgets('右键习惯卡片可删除微习惯，打卡记录一并删除', (WidgetTester tester) async {
     tester.view.physicalSize = const Size(1440, 900);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -67,9 +67,14 @@ void main() {
 
     expect(bootstrap.foggHabits.byId(habit.id), isNull);
     expect(
+      bootstrap.foggHabits.rawById(habit.id),
+      isNull,
+      reason: '删除后本地不再保留记录',
+    );
+    expect(
       bootstrap.habitLogs.forHabit(habit.id),
-      isNotEmpty,
-      reason: '删除习惯不应清空历史打卡',
+      isEmpty,
+      reason: '删除习惯时历史打卡一并删除',
     );
     expect(find.text('做 1 个深蹲'), findsNothing);
   });

@@ -5,6 +5,7 @@ import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_theme.dart';
 import '../../core/database/repositories.dart';
 import '../../core/models/models.dart';
+import '../../core/services/deletion_service.dart';
 import '../../core/services/habit_service.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_chip.dart';
@@ -263,12 +264,12 @@ class HabitDetailSlot extends StatelessWidget {
       ],
     );
     if (action != 'delete') return;
-    await context.read<FoggHabitRepository>().softDelete(habit.id);
+    await context.read<DeletionService>().deleteHabit(habit.id);
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          '已删除微习惯，历史打卡仍保留',
+          '已删除微习惯及其打卡记录',
           style: context.texts.bodyMedium?.copyWith(color: palette.background),
         ),
         backgroundColor: palette.textPrimary,

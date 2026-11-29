@@ -15,6 +15,7 @@ import '../core/models/models.dart';
 import '../core/plugin/core_modules.dart';
 import '../core/plugin/module_registry.dart';
 import '../core/services/dashboard_service.dart';
+import '../core/services/deletion_service.dart';
 import '../core/services/habit_service.dart';
 import '../core/services/learning_legacy_migration.dart';
 import '../core/services/notification_service.dart';
@@ -64,6 +65,7 @@ class AppBootstrap {
     required this.uiStyle,
     required this.homeSettings,
     required this.dashboard,
+    required this.deletions,
     required this.reminderSettings,
     required this.reminders,
     required this.notifications,
@@ -100,6 +102,7 @@ class AppBootstrap {
   final UiStyleController uiStyle;
   final HomeSettings homeSettings;
   final DashboardService dashboard;
+  final DeletionService deletions;
   final ReminderSettings reminderSettings;
   final ReminderService reminders;
   final NotificationService notifications;
@@ -305,7 +308,8 @@ class AppBootstrap {
           final String id = '${json['id'] ?? ''}';
           if (id.isEmpty) return;
           if (deleted) {
-            await repo.softDelete(id);
+            // 远端删除同样本地不留记录。
+            await repo.hardDelete(id);
             return;
           }
           final T? item = repo.decode(json);
@@ -347,6 +351,25 @@ class AppBootstrap {
     await sync.load();
     SyncHook.onRecorded = sync.scheduleSync;
 
+    final DeletionService deletions = DeletionService(
+      visions: visions,
+      capabilities: capabilities,
+      actions: actions,
+      timeBlocks: timeBlocks,
+      learningSessions: learningSessions,
+      learningReviews: learningReviews,
+      learningPlans: learningPlans,
+      weeklyRoutines: weeklyRoutines,
+      routineExceptions: routineExceptions,
+      reviewLogs: reviewLogs,
+      foggHabits: foggHabits,
+      habitLogs: habitLogs,
+      habitRecipeVersions: habitRecipeVersions,
+      artifacts: artifacts,
+      projects: projects,
+      countdowns: countdowns,
+    );
+
     return AppBootstrap._(
       db: db,
       visions: visions,
@@ -376,6 +399,7 @@ class AppBootstrap {
       uiStyle: uiStyle,
       homeSettings: homeSettings,
       dashboard: dashboard,
+      deletions: deletions,
       reminderSettings: reminderSettings,
       reminders: reminders,
       notifications: notifications,
