@@ -7,6 +7,7 @@ import 'package:life_planner/app/theme/app_theme.dart';
 import 'package:life_planner/app/theme/ui_style.dart';
 import 'package:life_planner/core/database/repositories.dart';
 import 'package:life_planner/core/models/models.dart';
+import 'package:life_planner/core/widgets/app_chip.dart';
 import 'package:life_planner/modules/output_learning/learning_plan_page.dart';
 import 'package:provider/provider.dart';
 
@@ -69,5 +70,43 @@ void main() {
     await pumpPage(tester);
     expect(find.text('UI 计划'), findsOneWidget);
     expect(find.textContaining('1 个阶段'), findsOneWidget);
+  });
+
+  testWidgets('步骤编辑器可切换步骤类型与输出方式', (WidgetTester tester) async {
+    final LearningPlan plan = LearningPlan.create(
+      title: '编辑器计划',
+      phases: <LearningPhase>[
+        LearningPhase.create(
+          title: '阶段E',
+          steps: <LearningStep>[
+            LearningStep.create(
+              title: '旧步骤',
+              stepType: LearningStepType.input,
+            ),
+          ],
+        ),
+      ],
+    );
+    await tester.runAsync(() => bootstrap.learningPlans.put(plan));
+
+    await pumpPage(tester);
+    await tester.tap(find.text('编辑器计划'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    await tester.tap(find.text('旧步骤'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('步骤类型'), findsOneWidget);
+    expect(find.text('输出方式（可留空）'), findsNothing);
+    expect(find.textContaining('过程目标'), findsWidgets);
+
+    await tester.tap(find.widgetWithText(AppChip, '输出'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('输出方式（可留空）'), findsOneWidget);
+    expect(find.widgetWithText(AppChip, '费曼讲解'), findsOneWidget);
   });
 }

@@ -328,6 +328,15 @@ class _PlanDetailPage extends StatelessWidget {
                       ],
                     ],
                   ),
+                  if (step.processGoal.trim().isNotEmpty)
+                    Text(
+                      '过程目标：${step.processGoal}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.texts.labelSmall?.copyWith(
+                        color: palette.textSecondary,
+                      ),
+                    ),
                   if (step.outputPrompt.trim().isNotEmpty)
                     Text(
                       step.outputPrompt,
@@ -753,58 +762,136 @@ Future<LearningStep?> _openStepEditor(
   final TextEditingController purpose = TextEditingController(
     text: step.purpose,
   );
+  final TextEditingController processGoal = TextEditingController(
+    text: step.processGoal,
+  );
   final TextEditingController output = TextEditingController(
     text: step.outputPrompt,
   );
   final TextEditingController criteria = TextEditingController(
     text: step.completionCriteria,
   );
+  LearningStepType stepType = step.stepType;
+  LearningOutputType? outputType = step.outputType;
+
   final LearningStep? result = await showAppSheet<LearningStep>(
     context,
-    builder: (BuildContext sheetContext) => AppSheetContent(
-      title: step.title.trim().isEmpty ? '添加步骤' : '编辑步骤',
-      heightFactor: null,
-      actions: <Widget>[
-        AppGhostButton(
-          label: '取消',
-          onPressed: () => Navigator.of(sheetContext).pop(),
-        ),
-        AppPrimaryButton(
-          label: '保存',
-          onPressed: () => Navigator.of(sheetContext).pop(
-            step.copyWith(
-              title: title.text.trim(),
-              purpose: purpose.text.trim(),
-              outputPrompt: output.text.trim(),
-              completionCriteria: criteria.text.trim(),
+    builder: (BuildContext sheetContext) => StatefulBuilder(
+      builder: (BuildContext sheetContext, StateSetter setSheetState) {
+        final AppPalette palette = sheetContext.palette;
+
+        Widget fieldLabel(String text) => Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Text(
+            text,
+            style: sheetContext.texts.labelSmall?.copyWith(
+              color: palette.textSecondary,
             ),
           ),
-        ),
-      ],
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          AppTextField(controller: title, dense: true, hintText: '步骤标题'),
-          const SizedBox(height: 8),
-          AppTextField(controller: purpose, dense: true, hintText: '本步目标'),
-          const SizedBox(height: 8),
-          AppTextField(
-            controller: output,
-            dense: true,
-            hintText: '输出要求（用户要独立回答什么）',
+        );
+
+        return AppSheetContent(
+          title: step.title.trim().isEmpty ? '添加步骤' : '编辑步骤',
+          heightFactor: null,
+          actions: <Widget>[
+            AppGhostButton(
+              label: '取消',
+              onPressed: () => Navigator.of(sheetContext).pop(),
+            ),
+            AppPrimaryButton(
+              label: '保存',
+              onPressed: () => Navigator.of(sheetContext).pop(
+                step.copyWith(
+                  title: title.text.trim(),
+                  stepType: stepType,
+                  outputType: outputType,
+                  clearOutputType:
+                      stepType != LearningStepType.output || outputType == null,
+                  processGoal: processGoal.text.trim(),
+                  purpose: purpose.text.trim(),
+                  outputPrompt: output.text.trim(),
+                  completionCriteria: criteria.text.trim(),
+                ),
+              ),
+            ),
+          ],
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              AppTextField(controller: title, dense: true, hintText: '步骤标题'),
+              const SizedBox(height: 12),
+              fieldLabel('步骤类型'),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: LearningStepType.values
+                    .map((LearningStepType type) {
+                      final bool selected = type == stepType;
+                      return AppChip(
+                        label: type.label,
+                        dense: true,
+                        filled: selected,
+                        color: selected ? palette.accent : null,
+                        onTap: () => setSheetState(() {
+                          stepType = type;
+                          if (type != LearningStepType.output)
+                            outputType = null;
+                        }),
+                      );
+                    })
+                    .toList(growable: false),
+              ),
+              if (stepType == LearningStepType.output) ...<Widget>[
+                const SizedBox(height: 12),
+                fieldLabel('输出方式（可留空）'),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: LearningOutputType.values
+                      .map((LearningOutputType type) {
+                        final bool selected = type == outputType;
+                        return AppChip(
+                          label: type.label,
+                          dense: true,
+                          filled: selected,
+                          color: selected ? palette.accent : null,
+                          onTap: () => setSheetState(() {
+                            outputType = outputType == type ? null : type;
+                          }),
+                        );
+                      })
+                      .toList(growable: false),
+                ),
+              ],
+              const SizedBox(height: 12),
+              AppTextField(
+                controller: processGoal,
+                dense: true,
+                hintText: '过程目标（如：讲给别人听 / 不看资料写出来）',
+              ),
+              const SizedBox(height: 8),
+              AppTextField(controller: purpose, dense: true, hintText: '本步目标'),
+              const SizedBox(height: 8),
+              AppTextField(
+                controller: output,
+                dense: true,
+                hintText: '输出要求（用户要独立回答什么）',
+              ),
+              const SizedBox(height: 8),
+              AppTextField(
+                controller: criteria,
+                dense: true,
+                hintText: '完成标准（做到什么程度算完成）',
+              ),
+            ],
           ),
-          const SizedBox(height: 8),
-          AppTextField(
-            controller: criteria,
-            dense: true,
-            hintText: '完成标准（做到什么程度算完成）',
-          ),
-        ],
-      ),
+        );
+      },
     ),
   );
   title.dispose();
   purpose.dispose();
+  processGoal.dispose();
   output.dispose();
   criteria.dispose();
   return result;
