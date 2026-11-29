@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 
 import 'ai_draft_applier.dart';
 import 'ai_models.dart';
@@ -38,7 +39,23 @@ class AiAssistantService extends ChangeNotifier {
   bool _busy = false;
   List<AiDraft> _drafts = <AiDraft>[];
 
+  /// 当前正在流式输出的文本（仅本轮、仅界面展示，不写入会话）。
+  String _partial = '';
+  bool _notifyScheduled = false;
+
   bool get busy => _busy;
+
+  String get partial => _partial;
+
+  /// 合并同一帧内的多次增量，避免每个 token 都触发整页重建。
+  void _notifySoon() {
+    if (_notifyScheduled) return;
+    _notifyScheduled = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _notifyScheduled = false;
+      notifyListeners();
+    });
+  }
 
   List<AiDraft> get drafts => List<AiDraft>.unmodifiable(_drafts);
 
@@ -70,12 +87,23 @@ class AiAssistantService extends ChangeNotifier {
       int completionTokens = 0;
       int totalTokens = 0;
       for (int round = 0; round < 5; round++) {
-        final AiChatResult result = await _settings.provider.complete(
+        _partial = '';
+        AiChatResult? result;
+        await for (final AiStreamChunk chunk in _settings.provider.stream(
           config: _settings.config,
           apiKey: _settings.apiKey!,
           messages: messages,
           tools: _tools.specs,
-        );
+        )) {
+          if (chunk.delta.isNotEmpty) {
+            _partial += chunk.delta;
+            _notifySoon();
+          }
+          if (chunk.result != null) result = chunk.result;
+        }
+        if (result == null) {
+          throw const AiException('模型没有返回任何结果');
+        }
         promptTokens += result.promptTokens;
         completionTokens += result.completionTokens;
         totalTokens += result.totalTokens;
@@ -85,6 +113,9 @@ class AiAssistantService extends ChangeNotifier {
           break;
         }
 
+        // 工具轮次只有说明与调用，正文留给下一轮；先清掉临时文本。
+        _partial = '';
+        _notifySoon();
         messages.add(
           AiMessage(
             role: 'assistant',
@@ -121,6 +152,7 @@ class AiAssistantService extends ChangeNotifier {
       await _settings.appendMessages(<AiMessage>[AiMessage.user(input), reply]);
       return reply;
     } finally {
+      _partial = '';
       _busy = false;
       notifyListeners();
     }

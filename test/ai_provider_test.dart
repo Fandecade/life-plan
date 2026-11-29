@@ -175,4 +175,103 @@ void main() {
     expect(captured.url.toString(), 'https://api.deepseek.com/v1/models');
     expect(models, <String>['a-model', 'b-model']);
   });
+
+  test('流式逐个产出增量文本，并聚合分片的 tool_calls 与 usage', () async {
+    late Map<String, dynamic> body;
+    final http.Client client = MockClient((http.Request request) async {
+      body = (jsonDecode(request.body) as Map).cast<String, dynamic>();
+      final List<String> events = <String>[
+        jsonEncode(<String, dynamic>{
+          'model': 'm',
+          'choices': <dynamic>[
+            <String, dynamic>{
+              'delta': <String, dynamic>{'content': '你好'},
+            },
+          ],
+        }),
+        jsonEncode(<String, dynamic>{
+          'model': 'm',
+          'choices': <dynamic>[
+            <String, dynamic>{
+              'delta': <String, dynamic>{'content': '，世界'},
+            },
+          ],
+        }),
+        jsonEncode(<String, dynamic>{
+          'model': 'm',
+          'choices': <dynamic>[
+            <String, dynamic>{
+              'delta': <String, dynamic>{
+                'tool_calls': <dynamic>[
+                  <String, dynamic>{
+                    'index': 0,
+                    'id': 'c1',
+                    'function': <String, dynamic>{
+                      'name': 'list_tasks',
+                      'arguments': '{"limit":',
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        jsonEncode(<String, dynamic>{
+          'model': 'm',
+          'choices': <dynamic>[
+            <String, dynamic>{
+              'delta': <String, dynamic>{
+                'tool_calls': <dynamic>[
+                  <String, dynamic>{
+                    'index': 0,
+                    'function': <String, dynamic>{'arguments': '5}'},
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        jsonEncode(<String, dynamic>{
+          'model': 'm',
+          'choices': <dynamic>[
+            <String, dynamic>{'delta': <String, dynamic>{}},
+          ],
+          'usage': <String, dynamic>{
+            'prompt_tokens': 10,
+            'completion_tokens': 4,
+            'total_tokens': 14,
+          },
+        }),
+      ];
+      final String sse =
+          events.map((String event) => 'data: $event\n\n').join() +
+          'data: [DONE]\n\n';
+      return http.Response.bytes(
+        utf8.encode(sse),
+        200,
+        headers: <String, String>{
+          'content-type': 'text/event-stream; charset=utf-8',
+        },
+      );
+    });
+    final OpenAiCompatibleProvider provider = OpenAiCompatibleProvider(
+      client: client,
+    );
+
+    final List<AiStreamChunk> chunks = await provider
+        .stream(
+          config: const AiConfig(baseUrl: 'https://x', model: 'm'),
+          apiKey: 'k',
+          messages: <AiMessage>[AiMessage.user('hi')],
+        )
+        .toList();
+
+    expect(body['stream'], isTrue);
+    expect(chunks.map((AiStreamChunk c) => c.delta).join(), '你好，世界');
+    final AiChatResult result = chunks.last.result!;
+    expect(result.content, '你好，世界');
+    expect(result.toolCalls.single.name, 'list_tasks');
+    expect(result.toolCalls.single.arguments['limit'], 5);
+    expect(result.totalTokens, 14);
+  });
 }

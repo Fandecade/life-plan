@@ -312,6 +312,14 @@ class AiChatResult {
   final int totalTokens;
 }
 
+/// 流式片段：[delta] 是本次新增文本；[result] 非空表示本轮结束并带完整结果。
+class AiStreamChunk {
+  const AiStreamChunk({this.delta = '', this.result});
+
+  final String delta;
+  final AiChatResult? result;
+}
+
 class AiException implements Exception {
   const AiException(this.message, {this.statusCode});
 

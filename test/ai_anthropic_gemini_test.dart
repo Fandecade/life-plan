@@ -168,4 +168,175 @@ void main() {
     );
     expect(models, <String>['gemini-a', 'gemini-b']);
   });
+
+  test('Anthropic 流式拼接 text_delta 与 input_json_delta', () async {
+    final http.Client client = MockClient((http.Request request) async {
+      final List<String> events = <String>[
+        jsonEncode(<String, dynamic>{
+          'type': 'message_start',
+          'message': <String, dynamic>{
+            'model': 'claude',
+            'usage': <String, dynamic>{'input_tokens': 12},
+          },
+        }),
+        jsonEncode(<String, dynamic>{
+          'type': 'content_block_delta',
+          'index': 0,
+          'delta': <String, dynamic>{'type': 'text_delta', 'text': '你好'},
+        }),
+        jsonEncode(<String, dynamic>{
+          'type': 'content_block_start',
+          'index': 1,
+          'content_block': <String, dynamic>{
+            'type': 'tool_use',
+            'id': 't1',
+            'name': 'list_tasks',
+          },
+        }),
+        jsonEncode(<String, dynamic>{
+          'type': 'content_block_delta',
+          'index': 1,
+          'delta': <String, dynamic>{
+            'type': 'input_json_delta',
+            'partial_json': '{"limit":',
+          },
+        }),
+        jsonEncode(<String, dynamic>{
+          'type': 'content_block_delta',
+          'index': 1,
+          'delta': <String, dynamic>{
+            'type': 'input_json_delta',
+            'partial_json': '3}',
+          },
+        }),
+        jsonEncode(<String, dynamic>{
+          'type': 'message_delta',
+          'usage': <String, dynamic>{'output_tokens': 8},
+        }),
+      ];
+      final String sse = events
+          .map((String event) => 'event: x\ndata: $event\n\n')
+          .join();
+      return http.Response.bytes(
+        utf8.encode(sse),
+        200,
+        headers: <String, String>{
+          'content-type': 'text/event-stream; charset=utf-8',
+        },
+      );
+    });
+    final AnthropicProvider provider = AnthropicProvider(client: client);
+
+    final List<AiStreamChunk> chunks = await provider
+        .stream(
+          config: const AiConfig(
+            baseUrl: 'https://api.anthropic.com',
+            model: 'claude',
+            provider: AiProviderKind.anthropic,
+          ),
+          apiKey: 'sk-ant',
+          messages: <AiMessage>[AiMessage.user('hi')],
+        )
+        .toList();
+
+    expect(chunks.map((AiStreamChunk c) => c.delta).join(), '你好');
+    final AiChatResult result = chunks.last.result!;
+    expect(result.content, '你好');
+    expect(result.toolCalls.single.name, 'list_tasks');
+    expect(result.toolCalls.single.arguments['limit'], 3);
+    expect(result.totalTokens, 20);
+  });
+
+  test('Gemini 流式拼接文本并对 functionCall 去重', () async {
+    final http.Client client = MockClient((http.Request request) async {
+      final List<String> events = <String>[
+        jsonEncode(<String, dynamic>{
+          'candidates': <dynamic>[
+            <String, dynamic>{
+              'content': <String, dynamic>{
+                'parts': <dynamic>[
+                  <String, dynamic>{'text': '你好'},
+                ],
+              },
+            },
+          ],
+        }),
+        jsonEncode(<String, dynamic>{
+          'candidates': <dynamic>[
+            <String, dynamic>{
+              'content': <String, dynamic>{
+                'parts': <dynamic>[
+                  <String, dynamic>{'text': '，世界'},
+                ],
+              },
+            },
+          ],
+        }),
+        jsonEncode(<String, dynamic>{
+          'candidates': <dynamic>[
+            <String, dynamic>{
+              'content': <String, dynamic>{
+                'parts': <dynamic>[
+                  <String, dynamic>{
+                    'functionCall': <String, dynamic>{
+                      'name': 'list_tasks',
+                      'args': <String, dynamic>{'limit': 2},
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        jsonEncode(<String, dynamic>{
+          'candidates': <dynamic>[
+            <String, dynamic>{
+              'content': <String, dynamic>{
+                'parts': <dynamic>[
+                  <String, dynamic>{
+                    'functionCall': <String, dynamic>{
+                      'name': 'list_tasks',
+                      'args': <String, dynamic>{'limit': 2},
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+          'usageMetadata': <String, dynamic>{
+            'promptTokenCount': 7,
+            'candidatesTokenCount': 3,
+            'totalTokenCount': 10,
+          },
+        }),
+      ];
+      final String sse = events.map((String event) => 'data: $event\n\n').join();
+      return http.Response.bytes(
+        utf8.encode(sse),
+        200,
+        headers: <String, String>{
+          'content-type': 'text/event-stream; charset=utf-8',
+        },
+      );
+    });
+    final GeminiProvider provider = GeminiProvider(client: client);
+
+    final List<AiStreamChunk> chunks = await provider
+        .stream(
+          config: const AiConfig(
+            baseUrl: 'https://generativelanguage.googleapis.com',
+            model: 'gemini-2.0',
+            provider: AiProviderKind.gemini,
+          ),
+          apiKey: 'key-123',
+          messages: <AiMessage>[AiMessage.user('hi')],
+        )
+        .toList();
+
+    expect(chunks.map((AiStreamChunk c) => c.delta).join(), '你好，世界');
+    final AiChatResult result = chunks.last.result!;
+    expect(result.toolCalls.length, 1);
+    expect(result.toolCalls.single.arguments['limit'], 2);
+    expect(result.totalTokens, 10);
+  });
 }

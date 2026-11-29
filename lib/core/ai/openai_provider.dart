@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import 'ai_models.dart';
+import 'sse_reader.dart';
 
 /// 统一的对话提供方接口。
 abstract class AiProvider {
@@ -19,6 +20,23 @@ abstract class AiProvider {
     required AiConfig config,
     required String apiKey,
   });
+
+  /// 流式回复：默认回退为非流式一次性结果，具体协议可覆盖。
+  Stream<AiStreamChunk> stream({
+    required AiConfig config,
+    required String apiKey,
+    required List<AiMessage> messages,
+    List<AiToolSpec> tools = const <AiToolSpec>[],
+  }) async* {
+    yield AiStreamChunk(
+      result: await complete(
+        config: config,
+        apiKey: apiKey,
+        messages: messages,
+        tools: tools,
+      ),
+    );
+  }
 }
 
 /// OpenAI 兼容协议：覆盖 OpenAI / DeepSeek / Kimi / 通义 / GLM / 自建代理。
@@ -186,6 +204,148 @@ class OpenAiCompatibleProvider implements AiProvider {
     );
   }
 
+  @override
+  Stream<AiStreamChunk> stream({
+    required AiConfig config,
+    required String apiKey,
+    required List<AiMessage> messages,
+    List<AiToolSpec> tools = const <AiToolSpec>[],
+  }) async* {
+    final Uri uri = Uri.parse(resolveEndpoint(config.baseUrl));
+    final Map<String, dynamic> body = <String, dynamic>{
+      'model': config.model,
+      'messages': messages
+          .map((AiMessage message) => message.toOpenAi())
+          .toList(growable: false),
+      'temperature': 0.4,
+      'stream': true,
+      'stream_options': <String, dynamic>{'include_usage': true},
+    };
+    if (tools.isNotEmpty) {
+      body['tools'] = tools
+          .map((AiToolSpec spec) => spec.toOpenAi())
+          .toList(growable: false);
+      body['tool_choice'] = 'auto';
+    }
+
+    http.StreamedResponse response;
+    try {
+      final http.Request request =
+          http.Request('POST', uri)
+            ..headers.addAll(<String, String>{
+              'Authorization': 'Bearer $apiKey',
+              'Content-Type': 'application/json',
+            })
+            ..body = jsonEncode(body);
+      response = await _client.send(request).timeout(_timeout);
+    } on TimeoutException {
+      throw const AiException('请求超时，请检查网络或服务地址');
+    } catch (error) {
+      throw AiException('请求失败：$error');
+    }
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final String text = await response.stream.bytesToString();
+      if (response.statusCode == 400 || response.statusCode == 422) {
+        // 少数兼容服务不认 stream_options，退回非流式保证可用。
+        yield AiStreamChunk(
+          result: await complete(
+            config: config,
+            apiKey: apiKey,
+            messages: messages,
+            tools: tools,
+          ),
+        );
+        return;
+      }
+      throw AiException(
+        _errorMessage(text) ?? 'HTTP ${response.statusCode}',
+        statusCode: response.statusCode,
+      );
+    }
+
+    final StringBuffer content = StringBuffer();
+    final Map<int, _ToolCallAccumulator> calls = <int, _ToolCallAccumulator>{};
+    String model = config.model;
+    int promptTokens = 0;
+    int completionTokens = 0;
+    int totalTokens = 0;
+
+    await for (final String data in sseData(response)) {
+      if (data.isEmpty) continue;
+      if (data == '[DONE]') break;
+      final Map<String, dynamic>? json = tryDecodeJson(data);
+      if (json == null) continue;
+      model = '${json['model'] ?? model}';
+      final Object? usage = json['usage'];
+      if (usage is Map) {
+        promptTokens =
+            (usage['prompt_tokens'] as num?)?.toInt() ?? promptTokens;
+        completionTokens =
+            (usage['completion_tokens'] as num?)?.toInt() ?? completionTokens;
+        totalTokens = (usage['total_tokens'] as num?)?.toInt() ?? totalTokens;
+      }
+      final List<dynamic> choices =
+          (json['choices'] as List<dynamic>?) ?? const <dynamic>[];
+      if (choices.isEmpty || choices.first is! Map) continue;
+      final Object? delta = (choices.first as Map)['delta'];
+      if (delta is! Map) continue;
+      final Object? text = delta['content'];
+      if (text is String && text.isNotEmpty) {
+        content.write(text);
+        yield AiStreamChunk(delta: text);
+      }
+      final Object? rawCalls = delta['tool_calls'];
+      if (rawCalls is List) {
+        for (final Object? item in rawCalls) {
+          if (item is! Map) continue;
+          final int index = (item['index'] as num?)?.toInt() ?? 0;
+          final _ToolCallAccumulator acc = calls.putIfAbsent(
+            index,
+            () => _ToolCallAccumulator(),
+          );
+          final String id = '${item['id'] ?? ''}';
+          if (id.isNotEmpty) acc.id = id;
+          final Object? function = item['function'];
+          if (function is Map) {
+            final String name = '${function['name'] ?? ''}';
+            if (name.isNotEmpty) acc.name = name;
+            final String args = '${function['arguments'] ?? ''}';
+            if (args.isNotEmpty) acc.arguments.write(args);
+          }
+        }
+      }
+    }
+
+    final List<AiToolCall> toolCalls = <AiToolCall>[];
+    for (final _ToolCallAccumulator acc in calls.values) {
+      if (acc.name.isEmpty) continue;
+      final String raw = acc.arguments.toString();
+      toolCalls.add(
+        AiToolCall(
+          id: acc.id,
+          name: acc.name,
+          arguments: raw.isEmpty
+              ? <String, dynamic>{}
+              : (tryDecodeJson(raw) ?? <String, dynamic>{}),
+        ),
+      );
+    }
+
+    yield AiStreamChunk(
+      result: AiChatResult(
+        content: content.toString().trim(),
+        toolCalls: toolCalls,
+        model: model,
+        promptTokens: promptTokens,
+        completionTokens: completionTokens,
+        totalTokens: totalTokens > 0
+            ? totalTokens
+            : promptTokens + completionTokens,
+      ),
+    );
+  }
+
   String? _errorMessage(String body) {
     try {
       final Object? decoded = jsonDecode(body);
@@ -202,4 +362,9 @@ class OpenAiCompatibleProvider implements AiProvider {
     if (body.trim().isEmpty || body.length > 200) return null;
     return body.trim();
   }
+}
+class _ToolCallAccumulator {
+  String id = '';
+  String name = '';
+  final StringBuffer arguments = StringBuffer();
 }

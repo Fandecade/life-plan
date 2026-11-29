@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import 'ai_models.dart';
 import 'openai_provider.dart';
+import 'sse_reader.dart';
 
 /// Google Gemini generateContent 适配。
 class GeminiProvider implements AiProvider {
@@ -152,6 +153,155 @@ class GeminiProvider implements AiProvider {
           (((json['usageMetadata'] as Map?)?['totalTokenCount']) as num?)
               ?.toInt() ??
           0,
+    );
+  }
+
+  @override
+  Stream<AiStreamChunk> stream({
+    required AiConfig config,
+    required String apiKey,
+    required List<AiMessage> messages,
+    List<AiToolSpec> tools = const <AiToolSpec>[],
+  }) async* {
+    final String system = messages
+        .where((AiMessage item) => item.role == 'system')
+        .map((AiMessage item) => item.content.trim())
+        .where((String value) => value.isNotEmpty)
+        .join('\n\n');
+    final List<Map<String, dynamic>> contents = <Map<String, dynamic>>[];
+    for (final AiMessage message in messages) {
+      if (message.role == 'system') continue;
+      contents.add(_convertMessage(message));
+    }
+    final Map<String, dynamic> body = <String, dynamic>{
+      'contents': contents,
+      if (system.isNotEmpty)
+        'systemInstruction': <String, dynamic>{
+          'parts': <Map<String, dynamic>>[
+            <String, dynamic>{'text': system},
+          ],
+        },
+      'generationConfig': <String, dynamic>{'temperature': 0.4},
+      if (tools.isNotEmpty)
+        'tools': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'functionDeclarations': tools
+                .map(
+                  (AiToolSpec spec) => <String, dynamic>{
+                    'name': spec.name,
+                    'description': spec.description,
+                    'parameters': spec.parameters,
+                  },
+                )
+                .toList(growable: false),
+          },
+        ],
+    };
+
+    final Uri uri = Uri.parse(
+      resolveEndpoint(
+        config.baseUrl,
+        config.model,
+      ).replaceFirst(':generateContent', ':streamGenerateContent'),
+    ).replace(queryParameters: <String, String>{'key': apiKey, 'alt': 'sse'});
+
+    http.StreamedResponse response;
+    try {
+      final http.Request request =
+          http.Request('POST', uri)
+            ..headers['Content-Type'] = 'application/json'
+            ..body = jsonEncode(body);
+      response = await _client.send(request).timeout(_timeout);
+    } on TimeoutException {
+      throw const AiException('请求超时');
+    } catch (error) {
+      throw AiException('请求失败：$error');
+    }
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final String text = await response.stream.bytesToString();
+      if (response.statusCode == 400 || response.statusCode == 422) {
+        yield AiStreamChunk(
+          result: await complete(
+            config: config,
+            apiKey: apiKey,
+            messages: messages,
+            tools: tools,
+          ),
+        );
+        return;
+      }
+      throw AiException(
+        _errorMessage(text) ?? 'HTTP ${response.statusCode}',
+        statusCode: response.statusCode,
+      );
+    }
+
+    final StringBuffer content = StringBuffer();
+    final List<AiToolCall> calls = <AiToolCall>[];
+    final Set<String> seenCalls = <String>{};
+    String model = config.model;
+    int promptTokens = 0;
+    int completionTokens = 0;
+    int totalTokens = 0;
+    int callIndex = 0;
+
+    await for (final String data in sseData(response)) {
+      if (data.isEmpty) continue;
+      final Map<String, dynamic>? json = tryDecodeJson(data);
+      if (json == null) continue;
+      model = '${json['modelVersion'] ?? model}';
+      final Object? usage = json['usageMetadata'];
+      if (usage is Map) {
+        promptTokens =
+            (usage['promptTokenCount'] as num?)?.toInt() ?? promptTokens;
+        completionTokens =
+            (usage['candidatesTokenCount'] as num?)?.toInt() ??
+            completionTokens;
+        totalTokens = (usage['totalTokenCount'] as num?)?.toInt() ?? totalTokens;
+      }
+      final List<dynamic> candidates =
+          (json['candidates'] as List<dynamic>?) ?? const <dynamic>[];
+      if (candidates.isEmpty || candidates.first is! Map) continue;
+      final Object? parts = (candidates.first as Map)['content'] is Map
+          ? ((candidates.first as Map)['content'] as Map)['parts']
+          : null;
+      if (parts is! List) continue;
+      for (final Object? part in parts) {
+        if (part is! Map) continue;
+        final Object? text = part['text'];
+        if (text is String && text.isNotEmpty) {
+          content.write(text);
+          yield AiStreamChunk(delta: text);
+        }
+        final Object? call = part['functionCall'];
+        if (call is Map) {
+          final String key = '${call['name']}::${jsonEncode(call['args'] ?? {})}';
+          if (!seenCalls.add(key)) continue;
+          calls.add(
+            AiToolCall(
+              id: 'call_${callIndex++}',
+              name: '${call['name'] ?? ''}',
+              arguments:
+                  (call['args'] as Map?)?.cast<String, dynamic>() ??
+                  <String, dynamic>{},
+            ),
+          );
+        }
+      }
+    }
+
+    yield AiStreamChunk(
+      result: AiChatResult(
+        content: content.toString().trim(),
+        toolCalls: calls,
+        model: model,
+        promptTokens: promptTokens,
+        completionTokens: completionTokens,
+        totalTokens: totalTokens > 0
+            ? totalTokens
+            : promptTokens + completionTokens,
+      ),
     );
   }
 

@@ -27,6 +27,9 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
   final ScrollController _scroll = ScrollController();
   String? _error;
 
+  /// 上一次渲染的流式长度，用于判断是否继续跟随到底部。
+  int _partialSeen = 0;
+
   @override
   void dispose() {
     _input.dispose();
@@ -141,6 +144,11 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
           (int sum, AiMessage message) => sum + message.totalTokens,
         );
 
+    if (service.busy && service.partial.length != _partialSeen) {
+      _partialSeen = service.partial.length;
+      _followBottom();
+    }
+
     if (!settings.isConfigured) {
       return Padding(
         padding: const EdgeInsets.all(AppSpacing.xl),
@@ -160,11 +168,11 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
     }
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
+      padding: EdgeInsets.fromLTRB(
         AppSpacing.lg,
         AppSpacing.md,
         AppSpacing.lg,
-        AppSpacing.md,
+        AppSpacing.md + MediaQuery.viewInsetsOf(context).bottom,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -205,46 +213,8 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
           ),
           const SizedBox(height: AppSpacing.sm),
           Expanded(
-            child: settings.messages.isEmpty
-                ? const EmptyState(
-                    icon: Icons.forum_outlined,
-                    title: '问点什么',
-                    description: '可以让我梳理愿景、拆解任务、制定学习计划或给出复盘建议。',
-                  )
-                : ListView.builder(
-                    controller: _scroll,
-                    padding: const EdgeInsets.only(bottom: AppSpacing.md),
-                    itemCount: settings.messages.length,
-                    itemBuilder: (BuildContext context, int index) =>
-                        _bubble(context, settings.messages[index], palette),
-                  ),
+            child: _conversation(context, settings, service, palette),
           ),
-          if (service.busy)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Row(
-                children: <Widget>[
-                  const SizedBox(
-                    width: 14,
-                    height: 14,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-                  const SizedBox(width: 6),
-                  Text('正在思考…', style: context.texts.labelSmall),
-                ],
-              ),
-            ),
-          if (service.drafts.isNotEmpty) _draftPanel(context, service, palette),
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Text(
-                _error!,
-                style: context.texts.labelSmall?.copyWith(
-                  color: palette.danger,
-                ),
-              ),
-            ),
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: <Widget>[
@@ -266,6 +236,110 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
         ],
       ),
     );
+  }
+
+  Widget _conversation(
+    BuildContext context,
+    AiSettingsController settings,
+    AiAssistantService service,
+    AppPalette palette,
+  ) {
+    final bool showEmpty =
+        settings.messages.isEmpty &&
+        !service.busy &&
+        service.drafts.isEmpty &&
+        _error == null;
+    if (showEmpty) {
+      return const EmptyState(
+        icon: Icons.forum_outlined,
+        title: '问点什么',
+        description: '可以让我梳理愿景、拆解任务、制定学习计划或给出复盘建议。',
+      );
+    }
+    final bool hasTail =
+        service.busy || service.drafts.isNotEmpty || _error != null;
+    return ListView.builder(
+      controller: _scroll,
+      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+      itemCount: settings.messages.length + (hasTail ? 1 : 0),
+      itemBuilder: (BuildContext context, int index) {
+        if (index < settings.messages.length) {
+          return _bubble(context, settings.messages[index], palette);
+        }
+        return _tail(context, service, palette);
+      },
+    );
+  }
+
+  /// 列表尾部：流式正文、状态行、待确认草稿与错误都随列表滚动，
+  /// 长对话时也能滑到「执行这些变更」。
+  Widget _tail(
+    BuildContext context,
+    AiAssistantService service,
+    AppPalette palette,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        if (service.busy && service.partial.trim().isNotEmpty)
+          _streamingBubble(context, service.partial),
+        if (service.busy)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Row(
+              children: <Widget>[
+                const SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  service.partial.trim().isEmpty ? '正在思考…' : '正在输出…',
+                  style: context.texts.labelSmall,
+                ),
+              ],
+            ),
+          ),
+        if (service.drafts.isNotEmpty) _draftPanel(context, service, palette),
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text(
+              _error!,
+              style: context.texts.labelSmall?.copyWith(color: palette.danger),
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// 流式阶段用纯文本渲染，避免每帧解析 Markdown 造成卡顿；结束后由消息气泡接管。
+  Widget _streamingBubble(BuildContext context, String text) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: AppCard(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Text('$text▍', style: context.texts.bodyMedium),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 只有用户原本就贴着底部时才自动跟随，不打断向上翻阅。
+  void _followBottom() {
+    if (!_scroll.hasClients) return;
+    final ScrollPosition position = _scroll.position;
+    if (position.maxScrollExtent - position.pixels > 260) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_scroll.hasClients) return;
+      _scroll.jumpTo(_scroll.position.maxScrollExtent);
+    });
   }
 
   Widget _draftPanel(
