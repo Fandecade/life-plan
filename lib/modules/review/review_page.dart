@@ -21,6 +21,7 @@ import '../../core/widgets/app_card.dart';
 import '../../core/widgets/app_chip.dart';
 import '../../core/widgets/app_text_field.dart';
 import '../../core/widgets/state_views.dart';
+import 'insight_page.dart';
 import '../fogg_habit/habit_action_line_dialog.dart';
 import '../fogg_habit/habit_recipe_dialog.dart';
 import 'review_schedule_dialog.dart';
@@ -340,6 +341,145 @@ class _ReviewPageState extends State<ReviewPage> {
     _toast('已沉淀为微习惯');
   }
 
+  /// 月复盘时间账：自动汇总本期投入分布。
+  Widget _timeAuditCard(
+    BuildContext context,
+    AppPalette palette,
+    List<TimeAuditItem> items,
+  ) {
+    if (items.isEmpty) return const SizedBox.shrink();
+    return Container(
+      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+      padding: const EdgeInsets.all(AppSpacing.sm + 2),
+      decoration: BoxDecoration(
+        color: palette.surfaceMuted.withValues(alpha: 0.4),
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        border: Border.all(color: palette.hairline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text('时间账（自动）', style: context.texts.titleSmall),
+          const SizedBox(height: 6),
+          for (final TimeAuditItem item in items) ...<Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    item.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.texts.bodySmall,
+                  ),
+                ),
+                Text(
+                  '${item.minutes} 分钟 · ${(item.ratio * 100).round()}%',
+                  style: context.texts.labelSmall,
+                ),
+              ],
+            ),
+            const SizedBox(height: 3),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(AppRadius.pill),
+              child: LinearProgressIndicator(
+                minHeight: 4,
+                value: item.ratio,
+                backgroundColor: palette.surfaceMuted,
+                valueColor: AlwaysStoppedAnimation<Color>(palette.accent),
+              ),
+            ),
+            const SizedBox(height: 6),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// 上次行动检查：完成打勾；未完成可继续 / 改小 / 放弃。
+  Widget _lastActionsCard(BuildContext context, AppPalette palette) {
+    final ActionItemRepository actions = context.watch<ActionItemRepository>();
+    final List<Widget> rows = <Widget>[];
+    for (final Map<String, dynamic> item
+        in _previousLog?.actionItems ?? const <Map<String, dynamic>>[]) {
+      final String text = '${item['text'] ?? ''}'.trim();
+      if (text.isEmpty) continue;
+      final String taskId = '${item['taskId'] ?? ''}';
+      final ActionItem? task = taskId.isEmpty ? null : actions.byId(taskId);
+      final bool done = task?.isCompleted ?? false;
+      rows.add(
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  '${done ? '✓' : '○'} $text',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.texts.bodySmall,
+                ),
+              ),
+              if (!done && task != null) ...<Widget>[
+                AppChip(
+                  label: '继续',
+                  dense: true,
+                  onTap: () => _toast('继续这条行动'),
+                ),
+                const SizedBox(width: 4),
+                AppChip(
+                  label: '改小',
+                  dense: true,
+                  onTap: () => _shrinkAction(task),
+                ),
+                const SizedBox(width: 4),
+                AppChip(
+                  label: '放弃',
+                  dense: true,
+                  onTap: () => _dropAction(task),
+                ),
+              ],
+            ],
+          ),
+        ),
+      );
+    }
+    if (rows.isEmpty) return const SizedBox.shrink();
+    return Container(
+      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+      padding: const EdgeInsets.all(AppSpacing.sm + 2),
+      decoration: BoxDecoration(
+        color: palette.surfaceMuted.withValues(alpha: 0.4),
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        border: Border.all(color: palette.hairline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text('上次行动检查', style: context.texts.titleSmall),
+          const SizedBox(height: 4),
+          ...rows,
+        ],
+      ),
+    );
+  }
+
+  Future<void> _shrinkAction(ActionItem task) async {
+    await context.read<ActionItemRepository>().save(
+      task.copyWith(
+        title: '${task.title}（先做一半）',
+        note: '${task.note}${task.note.isEmpty ? '' : ' '}复盘调整：改小',
+      ),
+    );
+    if (!mounted) return;
+    _toast('已改小这条行动');
+  }
+
+  Future<void> _dropAction(ActionItem task) async {
+    await context.read<ActionItemRepository>().softDelete(task.id);
+    if (!mounted) return;
+    _toast('已放弃这条行动');
+  }
+
   Widget _actionRow(BuildContext context, AppPalette palette, int index) {
     final _ActionDraft draft = _actionAt(index);
     return Row(
@@ -474,47 +614,8 @@ class _ReviewPageState extends State<ReviewPage> {
   }
 
   Future<void> _openInsights() async {
-    final List<Insight> insights = context
-        .read<InsightRepository>()
-        .all
-        .toList()
-      ..sort((Insight a, Insight b) => b.createdAt.compareTo(a.createdAt));
-    await showAppSheet<void>(
-      context,
-      builder: (BuildContext sheetContext) => AppSheetContent(
-        title: '规律卡 · ${insights.length}',
-        heightFactor: 0.8,
-        maxWidth: 620,
-        actions: <Widget>[
-          AppGhostButton(
-            label: '关闭',
-            onPressed: () => Navigator.of(sheetContext).pop(),
-          ),
-        ],
-        child: insights.isEmpty
-            ? const EmptyState(
-                icon: Icons.auto_awesome_outlined,
-                title: '还没有规律卡',
-                description: '周复盘里写「当…用…」，就能存成可检索的规律。',
-              )
-            : Column(
-                children: <Widget>[
-                  for (final Insight item in insights)
-                    ListTile(
-                      title: Text(
-                        item.sentence,
-                        style: sheetContext.texts.bodyMedium,
-                      ),
-                      subtitle: Text(
-                        '${item.source.label}复盘 · 验证 ${item.verifiedCount} · '
-                        '推翻 ${item.refutedCount}'
-                        '${item.boundary.isEmpty ? '' : ' · 边界：${item.boundary}'}',
-                        style: sheetContext.texts.labelSmall,
-                      ),
-                    ),
-                ],
-              ),
-      ),
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const InsightPage()),
     );
   }
 
@@ -1761,6 +1862,19 @@ class _ReviewPageState extends State<ReviewPage> {
                 ? '3–5 分钟：只看今天执行与明日微调'
                 : '对事不对人：先分清系统问题与外部干扰',
           ),
+          if (_type == ReviewPeriodType.monthly) ...<Widget>[
+            _timeAuditCard(
+              context,
+              palette,
+              context.read<ReviewService>().timeAudit(_window),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+          ],
+          if (_previousLog != null &&
+              _previousLog!.actionItems.isNotEmpty) ...<Widget>[
+            _lastActionsCard(context, palette),
+            const SizedBox(height: AppSpacing.sm),
+          ],
           if (_previousPlan.isNotEmpty) ...<Widget>[
             Container(
               margin: const EdgeInsets.only(bottom: AppSpacing.sm),

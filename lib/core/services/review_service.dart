@@ -354,6 +354,19 @@ class HeatCell {
   final int value;
 }
 
+/// 时间账条目：按类别汇总本期投入分钟与占比。
+class TimeAuditItem {
+  const TimeAuditItem({
+    required this.label,
+    required this.minutes,
+    required this.ratio,
+  });
+
+  final String label;
+  final int minutes;
+  final double ratio;
+}
+
 /// 及时复盘服务：聚合四大模块数据，并把结论向下传导为真实动作。
 class ReviewService {
   ReviewService({
@@ -383,6 +396,63 @@ class ReviewService {
   final HabitRecipeVersionRepository habitVersions;
   final ArtifactRepository artifacts;
   final ScheduleService schedules;
+
+  /// 本期时间账：按学习输出 / 学习复习 / 固定安排 / 能力 / 任务 / 日常归类。
+  List<TimeAuditItem> timeAudit(ReviewWindow window) {
+    final Map<String, int> minutes = <String, int>{};
+    int total = 0;
+    for (final TimeBlock block in blocks.all) {
+      if (!block.isCompleted) continue;
+      if (block.startAt.isBefore(window.start) ||
+          !block.startAt.isBefore(window.end)) {
+        continue;
+      }
+      final int minute =
+          block.actualMinutes ??
+          block.endAt.difference(block.startAt).inMinutes;
+      if (minute <= 0) continue;
+      String label;
+      if (block.learningReviewId != null) {
+        label = '学习复习';
+      } else if (block.routineId != null) {
+        label = '固定安排';
+      } else if (block.actionItemId != null) {
+        final ActionItem? task = actions.byId(block.actionItemId!);
+        final String? capabilityId = task?.capabilityId;
+        final Capability? capability = capabilityId == null
+            ? null
+            : capabilities.byId(capabilityId);
+        label = capability == null ? '任务' : '能力 · ${capability.title}';
+      } else {
+        label = '日常';
+      }
+      minutes[label] = (minutes[label] ?? 0) + minute;
+      total += minute;
+    }
+    for (final LearningSession session in sessions.all) {
+      if (!session.isFinished) continue;
+      final DateTime? at = session.completedAt;
+      if (at == null || at.isBefore(window.start) || !at.isBefore(window.end)) {
+        continue;
+      }
+      final int minute = (session.elapsedSeconds / 60).round();
+      if (minute <= 0) continue;
+      minutes['学习输出'] = (minutes['学习输出'] ?? 0) + minute;
+      total += minute;
+    }
+    if (total == 0) return const <TimeAuditItem>[];
+    final List<TimeAuditItem> result = <TimeAuditItem>[
+      for (final MapEntry<String, int> entry in minutes.entries)
+        TimeAuditItem(
+          label: entry.key,
+          minutes: entry.value,
+          ratio: entry.value / total,
+        ),
+    ]..sort(
+        (TimeAuditItem a, TimeAuditItem b) => b.minutes.compareTo(a.minutes),
+      );
+    return result.take(6).toList(growable: false);
+  }
 
   /// 汇总当前周期客观数据。
   ReviewSnapshot snapshot(ReviewWindow window) {

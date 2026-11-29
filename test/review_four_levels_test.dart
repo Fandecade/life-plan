@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_planner/app/bootstrap.dart';
 import 'package:life_planner/core/models/models.dart';
+import 'package:life_planner/core/services/review_service.dart';
 
 void main() {
   late AppBootstrap bootstrap;
@@ -68,5 +69,44 @@ void main() {
       1,
       reason: '推翻不等于验证通过',
     );
+  });
+
+  test('月复盘时间账按类别汇总投入', () async {
+    final TimeBlock block = await bootstrap.timeBlocks.schedule(
+      title: '日常块',
+      startAt: DateTime(2026, 11, 10, 9),
+      durationMinutes: 60,
+    );
+    await bootstrap.timeBlocks.setCompleted(block.id, true);
+    await bootstrap.learningSessions.put(
+      LearningSession.create(
+        actionItemId: 'task-timing',
+        title: '学习输出',
+      ).copyWith(
+        isFinished: true,
+        completedAt: DateTime(2026, 11, 11),
+        elapsedSeconds: 1800,
+      ),
+    );
+
+    final ReviewWindow window = ReviewWindow.of(
+      ReviewPeriodType.monthly,
+      DateTime(2026, 11, 15),
+    );
+    final List<TimeAuditItem> items = bootstrap.reviewService.timeAudit(
+      window,
+    );
+    expect(items, isNotEmpty);
+
+    final TimeAuditItem daily = items.firstWhere(
+      (TimeAuditItem item) => item.label == '日常',
+    );
+    expect(daily.minutes, 60);
+
+    final TimeAuditItem study = items.firstWhere(
+      (TimeAuditItem item) => item.label == '学习输出',
+    );
+    expect(study.minutes, 30);
+    expect(study.ratio, greaterThan(0));
   });
 }
