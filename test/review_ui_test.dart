@@ -218,16 +218,16 @@ void main() {
     expect(find.text('微习惯节律'), findsOneWidget);
     expect(find.text('能力精力分布'), findsOneWidget);
 
-    expect(find.text('今日亮点（1 句）'), findsOneWidget);
-    expect(find.text('明日最关键 1–3 件事'), findsOneWidget);
+    expect(find.text('1 · 今天原定做什么（1–3 件）'), findsOneWidget);
+    expect(find.text('2 · 实际发生了什么（只写事实）'), findsOneWidget);
     expect(find.textContaining('待校准事项'), findsOneWidget);
 
     await tester.tap(find.text('周复盘'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('本周有效模式（Keep）'), findsOneWidget);
-    expect(find.text('If–Then 预案'), findsOneWidget);
+    expect(find.text('1 · 本周 3–5 个关键事件（只写事实）'), findsOneWidget);
+    expect(find.text('3 · 提炼 1–2 条规律'), findsOneWidget);
   });
 
   testWidgets('未完成时间块可自由安排日期，并能撤销', (WidgetTester tester) async {
@@ -510,7 +510,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
-    expect(find.text('本周有效模式（Keep）'), findsOneWidget);
+    expect(find.text('1 · 本周 3–5 个关键事件（只写事实）'), findsOneWidget);
   });
 
   testWidgets('Keep 可沉淀为微习惯或学习模板', (WidgetTester tester) async {
@@ -521,7 +521,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     await tester.enterText(
-      find.byKey(const ValueKey<String>('review-q-本周有效模式（Keep）')),
+      find.byKey(const ValueKey<String>('review-q-3 · 提炼 1–2 条规律')),
       '每天先做 5 分钟微输出，再展开完整学习',
     );
     await tester.pump(const Duration(milliseconds: 700));
@@ -612,7 +612,7 @@ void main() {
         ReviewWindow.of(ReviewPeriodType.daily, DateTime.now());
     final ReviewLog saved =
         bootstrap.reviewLogs.forPeriod(window.type, window.periodKey)!;
-    expect(saved.winsText, contains('复盘模块'));
+    expect('${saved.template['planned']}', contains('复盘模块'));
 
     await tester.tap(find.text('标记完成'));
     await settle(tester);

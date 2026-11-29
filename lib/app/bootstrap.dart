@@ -43,6 +43,7 @@ class AppBootstrap {
     required this.weeklyRoutines,
     required this.routineExceptions,
     required this.reviewLogs,
+    required this.insights,
     required this.foggHabits,
     required this.habitLogs,
     required this.behaviorCandidates,
@@ -77,6 +78,7 @@ class AppBootstrap {
   final WeeklyRoutineRepository weeklyRoutines;
   final RoutineExceptionRepository routineExceptions;
   final ReviewLogRepository reviewLogs;
+  final InsightRepository insights;
   final FoggHabitRepository foggHabits;
   final HabitLogRepository habitLogs;
   final BehaviorCandidateRepository behaviorCandidates;
@@ -123,6 +125,7 @@ class AppBootstrap {
     final RoutineExceptionRepository routineExceptions =
         RoutineExceptionRepository(db.routineExceptions);
     final ReviewLogRepository reviewLogs = ReviewLogRepository(db.reviewLogs);
+    final InsightRepository insights = InsightRepository(db.insights);
     final FoggHabitRepository foggHabits = FoggHabitRepository(db.foggHabits);
     final HabitLogRepository habitLogs = HabitLogRepository(db.habitLogs);
     final BehaviorCandidateRepository behaviorCandidates =
@@ -274,6 +277,7 @@ class AppBootstrap {
       weeklyRoutines: weeklyRoutines,
       routineExceptions: routineExceptions,
       reviewLogs: reviewLogs,
+      insights: insights,
       foggHabits: foggHabits,
       habitLogs: habitLogs,
       behaviorCandidates: behaviorCandidates,
@@ -308,6 +312,7 @@ class AppBootstrap {
     weeklyRoutines.dispose();
     routineExceptions.dispose();
     reviewLogs.dispose();
+    insights.dispose();
     foggHabits.dispose();
     habitLogs.dispose();
     behaviorCandidates.dispose();

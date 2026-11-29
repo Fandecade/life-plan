@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -11,6 +12,7 @@ import '../../core/models/models.dart';
 import '../../core/services/action_line.dart';
 import '../../core/services/habit_service.dart';
 import '../../core/services/review_service.dart';
+import '../../core/services/schedule_picker.dart';
 import '../../core/state/ui_controller.dart';
 import '../../core/utils/date_utils.dart';
 import '../../core/widgets/app_button.dart';
@@ -47,6 +49,30 @@ class _ReviewPageState extends State<ReviewPage> {
   final TextEditingController _plan = TextEditingController();
   final TextEditingController _expected = TextEditingController();
   final TextEditingController _actual = TextEditingController();
+
+  /// 四层模板的动态控制器：key = 模板项 id。
+  final Map<String, TextEditingController> _template =
+      <String, TextEditingController>{};
+
+  /// 本期行动项草稿（最多 3 条）。
+  final List<_ActionDraft> _actions = <_ActionDraft>[];
+
+  _ActionDraft _actionAt(int index) {
+    while (_actions.length <= index) {
+      _actions.add(_ActionDraft());
+    }
+    return _actions[index];
+  }
+
+  TextEditingController _tpl(String id) {
+    return _template.putIfAbsent(id, () {
+      final ReviewLog? log = context.read<ReviewLogRepository>().forPeriod(
+        _type,
+        _window.periodKey,
+      );
+      return TextEditingController(text: log?.templateValue(id) ?? '');
+    });
+  }
 
   ReviewLog? _previousLog;
   String _previousPlan = '';
@@ -85,6 +111,12 @@ class _ReviewPageState extends State<ReviewPage> {
     _plan.dispose();
     _expected.dispose();
     _actual.dispose();
+    for (final TextEditingController controller in _template.values) {
+      controller.dispose();
+    }
+    for (final _ActionDraft draft in _actions) {
+      draft.text.dispose();
+    }
     super.dispose();
   }
 
@@ -101,6 +133,10 @@ class _ReviewPageState extends State<ReviewPage> {
     _ifThen.text = log?.ifThenText ?? '';
     _plan.text = log?.adjustmentPlan ?? '';
     _expected.text = log?.expectedOutcome ?? '';
+    for (final MapEntry<String, TextEditingController> entry
+        in _template.entries) {
+      entry.value.text = log?.templateValue(entry.key) ?? '';
+    }
 
     final ReviewWindow previous = context.read<ReviewService>().previousWindow(
       window,
@@ -280,8 +316,17 @@ class _ReviewPageState extends State<ReviewPage> {
     }
   }
 
+  /// 沉淀素材：优先周复盘「规律」，其次年度主题词，最后回退旧字段。
+  String get _sedimentSource {
+    final String rules = _template['rules']?.text.trim() ?? '';
+    if (rules.isNotEmpty) return rules;
+    final String theme = _template['theme']?.text.trim() ?? '';
+    if (theme.isNotEmpty) return theme;
+    return _wins.text.trim();
+  }
+
   Future<void> _sedimentHabit() async {
-    final String source = _wins.text.trim();
+    final String source = _sedimentSource;
     if (source.isEmpty) {
       _toast('先写一条本周有效模式，再沉淀为微习惯');
       return;
@@ -293,6 +338,184 @@ class _ReviewPageState extends State<ReviewPage> {
     );
     if (!mounted || !changed) return;
     _toast('已沉淀为微习惯');
+  }
+
+  Widget _actionRow(BuildContext context, AppPalette palette, int index) {
+    final _ActionDraft draft = _actionAt(index);
+    return Row(
+      children: <Widget>[
+        Expanded(
+          child: AppTextField(
+            key: ValueKey<String>('review-action-$index'),
+            controller: draft.text,
+            dense: true,
+            hintText: index == 0 ? '例：明早第一小时关手机写方案' : '可选的第二条行动',
+          ),
+        ),
+        const SizedBox(width: 6),
+        AppChip(
+          label: draft.due == null ? '截止' : AppDate.monthDayLabel(draft.due!),
+          dense: true,
+          icon: Icons.event_outlined,
+          onTap: () => _pickActionDue(draft),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _pickActionDue(_ActionDraft draft) async {
+    final SchedulePickResult? result = await pickScheduleResult(
+      context,
+      initialDate: draft.due ?? DateTime.now().add(const Duration(days: 1)),
+      allowClearDate: draft.due != null,
+    );
+    if (result == null || !mounted) return;
+    setState(() {
+      draft.due = result.clearDate ? null : AppDate.startOfDay(result.start);
+    });
+  }
+
+  /// 把行动项创建成任务（幂等：已创建的记录 taskId，不重复建）。
+  Future<void> _createActionTasks() async {
+    final ActionItemRepository actions = context.read<ActionItemRepository>();
+    final List<Map<String, dynamic>> items = <Map<String, dynamic>>[];
+    int created = 0;
+    for (final _ActionDraft draft in _actions) {
+      final String text = draft.text.text.trim();
+      if (text.isEmpty) continue;
+      if (draft.taskId == null) {
+        final ActionItem task = await actions.create(
+          title: text,
+          dueDate: draft.due,
+          note: '复盘行动',
+        );
+        draft.taskId = task.id;
+        created++;
+      }
+      items.add(<String, dynamic>{
+        'text': text,
+        'dueDate': draft.due?.toIso8601String() ?? '',
+        'taskId': draft.taskId ?? '',
+        'status': 'pending',
+      });
+    }
+    await context.read<ReviewService>().saveEntry(
+      _window,
+      actionItemsJson: jsonEncode(items),
+    );
+    if (!mounted) return;
+    _toast(created == 0 ? '行动项已保存' : '已创建 $created 个行动任务');
+  }
+
+  InsightSource get _insightSource => switch (_type) {
+    ReviewPeriodType.weekly => InsightSource.weekly,
+    ReviewPeriodType.monthly => InsightSource.monthly,
+    _ => InsightSource.yearly,
+  };
+
+  /// 从「当…用…」句里拆出情境与做法；拆不出时整句作为做法。
+  (String, String) _parseRule(String raw) {
+    final String text = raw.trim();
+    final RegExpMatch? match = RegExp(
+      r'^当(.+?)时[，,]?\s*用(.+?)(?:有效)?$',
+    ).firstMatch(text);
+    if (match == null) return (text, '');
+    return (match.group(1)!.trim(), match.group(2)!.trim());
+  }
+
+  Future<void> _saveInsight() async {
+    final String raw = _template['rules']?.text.trim() ?? '';
+    if (raw.isEmpty) {
+      _toast('先写一条规律（当…用…），再存为规律卡');
+      return;
+    }
+    final (String situation, String approachRaw) = _parseRule(raw);
+    final String approach = approachRaw.isEmpty ? raw : approachRaw;
+    final String boundary = _template['boundary']?.text.trim() ?? '';
+    final bool? confirmed = await showAppSheet<bool>(
+      context,
+      builder: (BuildContext sheetContext) => AppSheetContent(
+        title: '存为规律卡？',
+        actions: <Widget>[
+          AppGhostButton(
+            label: '取消',
+            onPressed: () => Navigator.of(sheetContext).pop(false),
+          ),
+          AppPrimaryButton(
+            label: '存入',
+            onPressed: () => Navigator.of(sheetContext).pop(true),
+          ),
+        ],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              '当$situation时，用$approach有效',
+              style: sheetContext.texts.bodyMedium,
+            ),
+            if (boundary.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 6),
+              Text('边界：$boundary', style: sheetContext.texts.labelSmall),
+            ],
+          ],
+        ),
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await context.read<InsightRepository>().addInsight(
+      situation: situation,
+      approach: approach,
+      boundary: boundary,
+      periodKey: _window.periodKey,
+      source: _insightSource,
+    );
+    if (!mounted) return;
+    _toast('已存入规律卡');
+  }
+
+  Future<void> _openInsights() async {
+    final List<Insight> insights = context
+        .read<InsightRepository>()
+        .all
+        .toList()
+      ..sort((Insight a, Insight b) => b.createdAt.compareTo(a.createdAt));
+    await showAppSheet<void>(
+      context,
+      builder: (BuildContext sheetContext) => AppSheetContent(
+        title: '规律卡 · ${insights.length}',
+        heightFactor: 0.8,
+        maxWidth: 620,
+        actions: <Widget>[
+          AppGhostButton(
+            label: '关闭',
+            onPressed: () => Navigator.of(sheetContext).pop(),
+          ),
+        ],
+        child: insights.isEmpty
+            ? const EmptyState(
+                icon: Icons.auto_awesome_outlined,
+                title: '还没有规律卡',
+                description: '周复盘里写「当…用…」，就能存成可检索的规律。',
+              )
+            : Column(
+                children: <Widget>[
+                  for (final Insight item in insights)
+                    ListTile(
+                      title: Text(
+                        item.sentence,
+                        style: sheetContext.texts.bodyMedium,
+                      ),
+                      subtitle: Text(
+                        '${item.source.label}复盘 · 验证 ${item.verifiedCount} · '
+                        '推翻 ${item.refutedCount}'
+                        '${item.boundary.isEmpty ? '' : ' · 边界：${item.boundary}'}',
+                        style: sheetContext.texts.labelSmall,
+                      ),
+                    ),
+                ],
+              ),
+      ),
+    );
   }
 
   Future<void> _sedimentTemplate() async {
@@ -341,6 +564,12 @@ class _ReviewPageState extends State<ReviewPage> {
       isCompleted: isCompleted,
       handled: _handled,
       stats: service.snapshotStats(window),
+      templateJson: jsonEncode(<String, String>{
+        for (final MapEntry<String, TextEditingController> entry
+            in _template.entries)
+          if (entry.value.text.trim().isNotEmpty)
+            entry.key: entry.value.text.trim(),
+      }),
     );
     if (!mounted) return;
     if (isCompleted == true) {
@@ -1604,9 +1833,37 @@ class _ReviewPageState extends State<ReviewPage> {
                   dense: true,
                   onPressed: _sedimentTemplate,
                 ),
+                AppGhostButton(
+                  label: '存为规律卡',
+                  icon: Icons.auto_awesome_outlined,
+                  dense: true,
+                  onPressed: _saveInsight,
+                ),
+                AppGhostButton(
+                  label: '查看规律卡',
+                  icon: Icons.list_alt_rounded,
+                  dense: true,
+                  onPressed: _openInsights,
+                ),
               ],
             ),
           ],
+          const SizedBox(height: AppSpacing.md),
+          Text('本期行动（2–3 条，可创建为任务）', style: context.texts.labelSmall),
+          const SizedBox(height: 6),
+          for (int index = 0; index < 3; index++) ...<Widget>[
+            _actionRow(context, palette, index),
+            const SizedBox(height: 6),
+          ],
+          Align(
+            alignment: Alignment.centerRight,
+            child: AppGhostButton(
+              label: '创建行动任务',
+              icon: Icons.add_task_rounded,
+              dense: true,
+              onPressed: _createActionTasks,
+            ),
+          ),
           const SizedBox(height: 4),
           Text(
             '自动保存草稿 · 离开页面也不会丢',
@@ -1623,31 +1880,141 @@ class _ReviewPageState extends State<ReviewPage> {
     switch (type) {
       case ReviewPeriodType.daily:
         return <_Question>[
-          _Question('今日亮点（1 句）', '今天最值得肯定的一步推进是什么？', _wins),
-          _Question('明日最关键 1–3 件事', '只写必须推动的核心，不要列成待办清单', _focus),
+          _Question(
+            'planned',
+            '1 · 今天原定做什么（1–3 件）',
+            '当天开始时就有的目标，不能事后现编',
+            _tpl('planned'),
+          ),
+          _Question(
+            'actual',
+            '2 · 实际发生了什么（只写事实）',
+            '例：10 点才定方案，下午 3 点交付',
+            _tpl('actual'),
+          ),
+          _Question(
+            'cause',
+            '3 · 为什么有差距（只找一个最关键原因）',
+            '先问自己，再问外部；成功也问为什么成',
+            _tpl('cause'),
+          ),
+          _Question(
+            'tomorrow',
+            '4 · 明天改哪一个动作',
+            '具体到可执行：明早第一小时关手机写方案',
+            _tpl('tomorrow'),
+          ),
         ];
       case ReviewPeriodType.weekly:
         return <_Question>[
-          _Question('本周有效模式（Keep）', '哪套做法最有效？可沉淀为习惯或模板', _wins),
-          _Question('最大瓶颈 · 元认知自问', '是排期过载、只输入没输出，还是习惯落在行动线下方？', _blockers),
-          _Question('下周结构性调整', '要改的不是「更努力」，而是结构', _adjustments),
-          _Question('If–Then 预案', '例：如果周三加班，就把 1 小时学习缩成 5 分钟微输出', _ifThen),
-          _Question('本期调整方案（可验证）', '具体改什么：任务颗粒度 / 时间安排 / 学习策略 / 习惯配方', _plan),
-          _Question('预期效果', '希望看到什么变化？例：完成率 +10%、估时误差下降、复习按时率提升', _expected),
+          _Question(
+            'lastCheck',
+            '0 · 上次行动做了吗（继续 / 改小 / 放弃）',
+            '先检查上周那条动作；未完成就选继续、改小或放弃',
+            _tpl('lastCheck'),
+          ),
+          _Question(
+            'events',
+            '1 · 本周 3–5 个关键事件（只写事实）',
+            '翻日历与任务清单，不带评价',
+            _tpl('events'),
+          ),
+          _Question(
+            'pattern',
+            '2 · 重复出现的模式 / 出乎意料的结果',
+            '亮点也要复盘：说不清为什么成，就无法复制',
+            _tpl('pattern'),
+          ),
+          _Question(
+            'rules',
+            '3 · 提炼 1–2 条规律',
+            '写成：当……情境下，用……方法有效',
+            _tpl('rules'),
+          ),
+          _Question(
+            'boundary',
+            '3b · 这条规律的适用边界',
+            '写清在什么条件下会失效',
+            _tpl('boundary'),
+          ),
+          _Question(
+            'experiment',
+            '4 · 下周一个低风险实验',
+            '找一个低风险场景验证上面规律',
+            _tpl('experiment'),
+          ),
         ];
       case ReviewPeriodType.monthly:
         return <_Question>[
-          _Question('能力推进评估', '哪些能力有实质突破？哪些连续两周停滞？', _wins),
-          _Question('停滞与偏离', '沉没成本止损：哪些目标已不合时宜？', _blockers),
-          _Question('目标减法（Stop Doing）', '决定暂停或归档什么，给核心能力腾空间', _adjustments),
-          _Question('本期调整方案（可验证）', '具体改什么：能力布局 / 时间结构 / 项目取舍', _plan),
-          _Question('预期效果', '希望看到什么变化？例：核心能力投入占比提升、停滞能力恢复推进', _expected),
+          _Question(
+            'goalCheck',
+            '1 · 目标校验：当初怎么定，现在还成立吗',
+            '回看当时的信息，别用今天的结果倒推',
+            _tpl('goalCheck'),
+          ),
+          _Question(
+            'assumption',
+            '2 · 假设审视：哪个默认前提被推翻',
+            '例：「努力=结果」「多做事=有价值」',
+            _tpl('assumption'),
+          ),
+          _Question(
+            'timeAudit',
+            '3 · 时间账：实际花在哪，和优先级一致吗',
+            '对照仪表盘与时间盒，不凭感觉',
+            _tpl('timeAudit'),
+          ),
+          _Question(
+            'stopList',
+            '4 · 停止清单（≤3 项）',
+            '下个月停掉什么比增加什么更重要',
+            _tpl('stopList'),
+          ),
+          _Question(
+            'priorities',
+            '下月三条优先级',
+            '只写三条，按重要性排序',
+            _tpl('priorities'),
+          ),
         ];
       case ReviewPeriodType.yearly:
         return <_Question>[
-          _Question('年度代表作', '今年最拿得出手的成果与作品是什么？', _wins),
-          _Question('愿景对齐', '我是不是在用低难度的假努力回避核心短板？排期与 3 年愿景一致吗？', _blockers),
-          _Question('下一年度布局', '愿景与核心能力如何调整？', _adjustments),
+          _Question(
+            'facts',
+            '1 · 事实层：全年关键事件与硬数据',
+            '先把素材摆齐',
+            _tpl('facts'),
+          ),
+          _Question(
+            'patterns',
+            '2 · 模式层：反复出现的主题与卡点',
+            '连续三次发生的事不是意外，是结构',
+            _tpl('patterns'),
+          ),
+          _Question(
+            'identity',
+            '3 · 身份层：哪些价值观被验证、哪些只是嘴上说',
+            '这是双环最深处：我到底想成为谁',
+            _tpl('identity'),
+          ),
+          _Question(
+            'theme',
+            '4 · 年度主题词',
+            '给未来的自己一个可记忆的锚，如「深耕」',
+            _tpl('theme'),
+          ),
+          _Question(
+            'directions',
+            '4b · 三个方向',
+            '明年最重要的三个方向',
+            _tpl('directions'),
+          ),
+          _Question(
+            'notDoing',
+            '4c · 一条不做清单',
+            '写一条明年明确不做的事',
+            _tpl('notDoing'),
+          ),
         ];
     }
   }
@@ -2581,9 +2948,17 @@ class _ReviewPageState extends State<ReviewPage> {
   }
 }
 
-class _Question {
-  const _Question(this.title, this.hint, this.controller);
+/// 本期行动项草稿：文本 + 截止日 + 已创建的任务 id。
+class _ActionDraft {
+  final TextEditingController text = TextEditingController();
+  DateTime? due;
+  String? taskId;
+}
 
+class _Question {
+  const _Question(this.id, this.title, this.hint, this.controller);
+
+  final String id;
   final String title;
   final String hint;
   final TextEditingController controller;

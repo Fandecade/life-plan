@@ -42,6 +42,8 @@ class ReviewLog extends SyncEntity {
     this.isCompleted = false,
     this.handledItemsJson = '[]',
     this.snapshotStatsJson = '{}',
+    this.templateJson = '{}',
+    this.actionItemsJson = '[]',
     super.deletedAt,
     super.syncStatus,
   });
@@ -75,6 +77,40 @@ class ReviewLog extends SyncEntity {
 
   /// 自动汇总的统计数据快照：完成任务数、时间盒时长、习惯达成率、学习输出数。
   final String snapshotStatsJson;
+
+  /// 四层模板的结构化答案（键值 JSON，按 periodType 使用不同键）。
+  final String templateJson;
+
+  /// 本期行动项：[{text, dueDate, taskId, status}]。
+  final String actionItemsJson;
+
+  Map<String, dynamic> get template {
+    try {
+      final Object? json = jsonDecode(templateJson);
+      if (json is Map<String, dynamic>) return json;
+      if (json is Map) return json.cast<String, dynamic>();
+    } catch (_) {
+      // 坏数据按空模板对待。
+    }
+    return const <String, dynamic>{};
+  }
+
+  String templateValue(String key) => '${template[key] ?? ''}';
+
+  List<Map<String, dynamic>> get actionItems {
+    try {
+      final Object? json = jsonDecode(actionItemsJson);
+      if (json is List) {
+        return json
+            .whereType<Map>()
+            .map((Map item) => item.cast<String, dynamic>())
+            .toList(growable: false);
+      }
+    } catch (_) {
+      // 坏数据按无行动项对待。
+    }
+    return const <Map<String, dynamic>>[];
+  }
 
   List<String> get handledItems {
     try {
@@ -131,6 +167,8 @@ class ReviewLog extends SyncEntity {
     bool? isCompleted,
     String? handledItemsJson,
     String? snapshotStatsJson,
+    String? templateJson,
+    String? actionItemsJson,
     DateTime? updatedAt,
     DateTime? deletedAt,
     bool clearDeletedAt = false,
@@ -153,6 +191,8 @@ class ReviewLog extends SyncEntity {
       isCompleted: isCompleted ?? this.isCompleted,
       handledItemsJson: handledItemsJson ?? this.handledItemsJson,
       snapshotStatsJson: snapshotStatsJson ?? this.snapshotStatsJson,
+      templateJson: templateJson ?? this.templateJson,
+      actionItemsJson: actionItemsJson ?? this.actionItemsJson,
       deletedAt: clearDeletedAt ? null : (deletedAt ?? this.deletedAt),
       syncStatus: syncStatus ?? this.syncStatus,
     );
@@ -174,6 +214,8 @@ class ReviewLog extends SyncEntity {
     'isCompleted': isCompleted,
     'handledItemsJson': handledItemsJson,
     'snapshotStatsJson': snapshotStatsJson,
+    'templateJson': templateJson,
+    'actionItemsJson': actionItemsJson,
   };
 
   factory ReviewLog.fromJson(Map<String, dynamic> json) {
@@ -194,6 +236,8 @@ class ReviewLog extends SyncEntity {
       isCompleted: json['isCompleted'] as bool? ?? false,
       handledItemsJson: json['handledItemsJson'] as String? ?? '[]',
       snapshotStatsJson: json['snapshotStatsJson'] as String? ?? '{}',
+      templateJson: json['templateJson'] as String? ?? '{}',
+      actionItemsJson: json['actionItemsJson'] as String? ?? '[]',
       deletedAt: parseNullableDate(json['deletedAt']),
       syncStatus: SyncStatus.fromName(json['syncStatus']),
     );

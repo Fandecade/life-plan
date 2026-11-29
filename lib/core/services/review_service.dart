@@ -1264,6 +1264,8 @@ class ReviewService {
     bool? isCompleted,
     Set<String>? handled,
     Map<String, dynamic>? stats,
+    String? templateJson,
+    String? actionItemsJson,
   }) async {
     final ReviewLog log = logs.forPeriod(window.type, window.periodKey) ??
         ReviewLog.create(
@@ -1283,6 +1285,8 @@ class ReviewService {
       handledItemsJson:
           handled == null ? null : jsonEncode(handled.toList()),
       snapshotStatsJson: stats == null ? null : jsonEncode(stats),
+      templateJson: templateJson,
+      actionItemsJson: actionItemsJson,
     );
     await logs.save(next);
     return next;

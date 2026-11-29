@@ -712,6 +712,47 @@ class ReviewLogRepository extends JsonEntityRepository<ReviewLog> {
   }
 }
 
+/// 规律卡：复盘沉淀的「当…用…」规律，可检索与引用。
+class InsightRepository extends JsonEntityRepository<Insight> {
+  InsightRepository(Box<String> box) : super(box, Insight.fromJson);
+
+  List<Insight> forPeriod(String periodKey) => all
+      .where((Insight item) => item.periodKey == periodKey)
+      .toList(growable: false);
+
+  Future<Insight> addInsight({
+    required String situation,
+    required String approach,
+    String boundary = '',
+    String periodKey = '',
+    InsightSource source = InsightSource.weekly,
+  }) async {
+    final Insight insight = Insight.create(
+      situation: situation,
+      approach: approach,
+      boundary: boundary,
+      periodKey: periodKey,
+      source: source,
+    );
+    await put(insight);
+    return insight;
+  }
+
+  Future<void> markVerified(String id, {bool refuted = false}) async {
+    final Insight? insight = byId(id);
+    if (insight == null) return;
+    await put(
+      insight.copyWith(
+        verifiedCount: refuted
+            ? insight.verifiedCount
+            : insight.verifiedCount + 1,
+        refutedCount: refuted ? insight.refutedCount + 1 : insight.refutedCount,
+        syncStatus: SyncStatus.pendingUpdate,
+      ),
+    );
+  }
+}
+
 class FoggHabitRepository extends JsonEntityRepository<FoggHabit> {
   FoggHabitRepository(Box<String> box) : super(box, FoggHabit.fromJson);
 

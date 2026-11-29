@@ -19,6 +19,7 @@ class LocalDatabase {
   static const String boxBehaviorCandidates = 'behavior_candidates';
   static const String boxHabitRecipeVersions = 'habit_recipe_versions';
   static const String boxReviewLogs = 'review_logs';
+  static const String boxInsights = 'learning_insights';
   static const String boxArtifacts = 'artifacts';
   static const String boxProjects = 'projects';
   static const String boxCountdowns = 'countdowns';
@@ -39,6 +40,7 @@ class LocalDatabase {
   late final Box<String> behaviorCandidates;
   late final Box<String> habitRecipeVersions;
   late final Box<String> reviewLogs;
+  late final Box<String> insights;
   late final Box<String> artifacts;
   late final Box<String> projects;
   late final Box<String> countdowns;
@@ -67,6 +69,7 @@ class LocalDatabase {
     behaviorCandidates = await Hive.openBox<String>(boxBehaviorCandidates);
     habitRecipeVersions = await Hive.openBox<String>(boxHabitRecipeVersions);
     reviewLogs = await Hive.openBox<String>(boxReviewLogs);
+    insights = await Hive.openBox<String>(boxInsights);
     artifacts = await Hive.openBox<String>(boxArtifacts);
     projects = await Hive.openBox<String>(boxProjects);
     countdowns = await Hive.openBox<String>(boxCountdowns);
@@ -89,6 +92,7 @@ class LocalDatabase {
     behaviorCandidates,
     habitRecipeVersions,
     reviewLogs,
+    insights,
     artifacts,
     projects,
     countdowns,
