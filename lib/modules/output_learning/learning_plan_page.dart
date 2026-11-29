@@ -55,7 +55,7 @@ class LearningPlanPage extends StatelessWidget {
   }
 
   Future<void> _createPlan(BuildContext context) async {
-    final LearningPlan? plan = await _openPlanEditor(context);
+    final LearningPlan? plan = await openLearningPlanEditor(context);
     if (plan == null || !context.mounted) return;
     await context.read<LearningPlanRepository>().put(plan);
     if (!context.mounted) return;
@@ -516,8 +516,14 @@ class _PlanDetailPage extends StatelessWidget {
   }
 }
 
-Future<LearningPlan?> _openPlanEditor(BuildContext context) async {
-  final TextEditingController title = TextEditingController();
+/// 新建学习计划编辑器；`taskTitle` 用于从任务直接进入时预填标题。
+Future<LearningPlan?> openLearningPlanEditor(
+  BuildContext context, {
+  String? taskTitle,
+}) async {
+  final TextEditingController title = TextEditingController(
+    text: taskTitle ?? '',
+  );
   final TextEditingController goal = TextEditingController();
   final TextEditingController basics = TextEditingController();
   final TextEditingController budget = TextEditingController();

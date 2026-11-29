@@ -75,126 +75,16 @@ void main() {
     expect(find.textContaining('进行中草稿'), findsWidgets);
     expect(find.textContaining('输出成果库'), findsWidgets);
 
-    // 开始前需要选择学习类型
+    // 开始学习会打开新建学习计划编辑器
     await tester.tap(find.text(secondTask.title).first);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('选择学习类型'), findsOneWidget);
-    expect(find.text('陈述性知识'), findsOneWidget);
-    expect(find.text('程序性知识'), findsOneWidget);
-    expect(find.text('项目式学习'), findsOneWidget);
-    expect(find.text('语言学习'), findsOneWidget);
-    expect(find.text('自定义输出'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('新建学习计划'), findsOneWidget);
 
     await tester.tap(find.text('取消'));
     await tester.pump();
   });
 
-  testWidgets('沉浸引导流可切换微输出并打开完成门禁', (WidgetTester tester) async {
-    tester.view.physicalSize = const Size(1440, 900);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.reset);
-
-    await tester.pumpWidget(LifePlannerApp(bootstrap: bootstrap));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-
-    await tester.tap(find.text('输出式学习').first);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-
-    // 切到「进行中草稿」，打开预置会话
-    await tester.tap(find.textContaining('进行中草稿'));
-    await tester.pump();
-    await tester.tap(find.text(learningTask.title).first);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-
-    expect(find.text('1 课前/读前设问'), findsOneWidget);
-    expect(find.text('卡点速记'), findsWidgets);
-    expect(find.text('外部成果链接'), findsWidgets);
-    expect(find.text('完成本步 →'), findsOneWidget);
-
-    // 列表式输入：第一行回车后出现下一个点
-    await tester.enterText(find.byType(TextField).first, '第一个要点');
-    await tester.testTextInput.receiveAction(TextInputAction.next);
-    await tester.pump();
-    expect(find.text('回车继续下一个点…'), findsWidgets);
-
-    // 切换 5 分钟微输出
-    await tester.tap(find.text('切换 5m 轻量'));
-    await tester.pump();
-    expect(find.text('5 分钟微输出'), findsWidgets);
-    expect(find.text('切换完整 4 步'), findsOneWidget);
-
-    await tester.tap(find.text('切换完整 4 步'));
-    await tester.pump();
-
-    // 跳到第 4 步并触发完成门禁
-    await tester.tap(find.textContaining('4 输出校验与间隔排期'));
-    await tester.pump();
-    await tester.tap(find.text('完成本次学习'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-
-    expect(find.text('完成前的自检'), findsOneWidget);
-    expect(find.text('通过 · 已独立输出'), findsOneWidget);
-    expect(find.text('存在盲区 · 卡壳'), findsOneWidget);
-    expect(find.text('暂未完成'), findsOneWidget);
-
-    // 暂未完成 → 保留草稿并回到工作台
-    await tester.tap(find.text('暂未完成'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.textContaining('今日待学'), findsWidgets);
-
-    final List<LearningSession> drafts = bootstrap.learningSessions.inProgress;
-    expect(drafts, isNotEmpty, reason: '暂未完成应保留草稿');
-  });
-
-  testWidgets('学习计时可手动开始、暂停并写入会话', (WidgetTester tester) async {
-    tester.view.physicalSize = const Size(1440, 900);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.reset);
-
-    await tester.pumpWidget(LifePlannerApp(bootstrap: bootstrap));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-
-    await tester.tap(find.text('输出式学习').first);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.tap(find.textContaining('进行中草稿'));
-    await tester.pump();
-    await tester.tap(find.text(learningTask.title).first);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-
-    expect(find.text('开始计时'), findsOneWidget);
-    await tester.tap(find.text('开始计时'));
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 3));
-
-    // 计时中：点击计时胶囊暂停，并结算到会话。
-    await tester.tap(find.byIcon(Icons.timer_outlined));
-    await tester.pump();
-    for (int i = 0; i < 20; i++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 20)),
-      );
-      await tester.pump(const Duration(milliseconds: 20));
-    }
-
-    final LearningSession session = bootstrap.learningSessions.all.firstWhere(
-      (LearningSession item) =>
-          item.actionItemId == learningTask.id && !item.isFinished,
-    );
-    expect(
-      session.elapsedSeconds,
-      greaterThanOrEqualTo(2),
-      reason: '暂停时应把本次计时结算到会话',
-    );
-  });
 
   testWidgets('进行中的草稿可右键取消，任务回到待学', (WidgetTester tester) async {
     tester.view.physicalSize = const Size(1440, 900);

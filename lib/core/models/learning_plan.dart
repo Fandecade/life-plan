@@ -400,6 +400,7 @@ class LearningPlan extends SyncEntity {
 
   LearningPlan copyWith({
     String? title,
+    String? taskId,
     String? goal,
     String? basics,
     int? timeBudgetMinutes,
@@ -418,7 +419,7 @@ class LearningPlan extends SyncEntity {
     id: id,
     createdAt: createdAt,
     updatedAt: updatedAt ?? DateTime.now(),
-    taskId: taskId,
+    taskId: taskId ?? this.taskId,
     title: title ?? this.title,
     goal: goal ?? this.goal,
     basics: basics ?? this.basics,

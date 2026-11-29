@@ -11,14 +11,13 @@ import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_sheet.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/app_chip.dart';
-import '../../core/widgets/app_text_field.dart';
+
 import '../../core/widgets/state_views.dart';
 import 'artifact_dialog.dart';
 import 'learning_common.dart';
 import 'learning_plan_page.dart';
 import 'learning_record.dart';
 import 'learning_review_flow.dart';
-import 'learning_session_flow.dart';
 
 enum LearningFilter { today, reviews, drafts, archive }
 
@@ -32,7 +31,7 @@ class OutputLearningPage extends StatefulWidget {
 
 class _OutputLearningPageState extends State<OutputLearningPage> {
   LearningFilter _filter = LearningFilter.today;
-  String? _activeTaskId;
+
   String? _activeReviewId;
 
   @override
@@ -77,25 +76,6 @@ class _OutputLearningPageState extends State<OutputLearningPage> {
           task: task,
           session: session,
           onClose: () => setState(() => _activeReviewId = null),
-        );
-      }
-    }
-
-    if (_activeTaskId != null) {
-      final LearningSession? session = sessions.inProgressFor(_activeTaskId!);
-      final ActionItem? task = session != null
-          ? _taskForSession(actions, session)
-          : _findTask(actions, _activeTaskId!);
-      if (task != null && session != null) {
-        return LearningSessionFlow(
-          key: ValueKey<String>('learn-${session.id}'),
-          task: task,
-          session: session,
-          onClose: () => setState(() => _activeTaskId = null),
-          onArchived: () => setState(() {
-            _activeTaskId = null;
-            _filter = LearningFilter.archive;
-          }),
         );
       }
     }
@@ -334,7 +314,7 @@ class _OutputLearningPageState extends State<OutputLearningPage> {
             meta:
                 '${record.progressLabel()} · 更新于 ${AppDate.friendlyDay(session.updatedAt)} ${AppDate.timeLabel(session.updatedAt)}',
             actionLabel: '继续',
-            onTap: () => setState(() => _activeTaskId = session.actionItemId),
+            onTap: _openPlans,
           ),
         ),
       );
@@ -453,16 +433,29 @@ class _OutputLearningPageState extends State<OutputLearningPage> {
   }
 
   Future<void> _startOrContinue(ActionItem task) async {
-    final LearningSessionRepository repo = context
-        .read<LearningSessionRepository>();
-    LearningSession? session = repo.inProgressFor(task.id);
-    if (session == null) {
-      final LearningType? type = await _pickType();
-      if (type == null || !mounted) return;
-      session = await repo.startFor(task, type: type);
-      if (!mounted) return;
+    final LearningPlanRepository plans = context.read<LearningPlanRepository>();
+    for (final LearningPlan item in plans.all) {
+      if (item.taskId == task.id &&
+          item.status != LearningPlanStatus.completed &&
+          item.status != LearningPlanStatus.paused) {
+        _openPlans();
+        return;
+      }
     }
-    setState(() => _activeTaskId = task.id);
+    final LearningPlan? created = await openLearningPlanEditor(
+      context,
+      taskTitle: task.title,
+    );
+    if (created == null || !mounted) return;
+    await plans.put(created.copyWith(taskId: task.id));
+    if (!mounted) return;
+    _openPlans();
+  }
+
+  void _openPlans() {
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const LearningPlanPage()));
   }
 
   ActionItem _taskForSession(
@@ -491,235 +484,12 @@ class _OutputLearningPageState extends State<OutputLearningPage> {
     );
   }
 
-  LearningStepSeed _seedFromLine(String line) {
-    final int index = line.indexOf('|');
-    if (index < 0) return LearningStepSeed(title: line.trim());
-    return LearningStepSeed(
-      title: line.substring(0, index).trim(),
-      content: line.substring(index + 1).trim(),
-    );
-  }
-
   Future<void> _openNewLearning() async {
-    final LearningSessionRepository sessions = context
-        .read<LearningSessionRepository>();
-    final List<ActionItem> candidates = context
-        .read<ActionItemRepository>()
-        .all
-        .where(
-          (ActionItem item) =>
-              item.executionMode == ExecutionMode.outputLearning &&
-              !item.isCompleted,
-        )
-        .toList(growable: false);
-
-    final AppPalette palette = context.palette;
-    String? selectedTaskId;
-    LearningType type = LearningType.declarative;
-    LearningMode mode = LearningMode.full;
-    final TextEditingController title = TextEditingController();
-    final TextEditingController stepsText = TextEditingController(
-      text: learningMethods[type]!.steps.map((step) => step.title).join('\n'),
-    );
-
-    final _NewLearningRequest? request =
-        await showAppSheet<_NewLearningRequest>(
-          context,
-          builder: (BuildContext sheetContext) => StatefulBuilder(
-            builder: (BuildContext context, StateSetter setLocal) {
-              return AppSheetContent(
-                title: '新建学习',
-                heightFactor: 0.8,
-                maxWidth: 560,
-                actions: <Widget>[
-                  AppGhostButton(
-                    label: '取消',
-                    onPressed: () => Navigator.of(sheetContext).pop(),
-                  ),
-                  AppPrimaryButton(
-                    label: '开始学习',
-                    onPressed: () {
-                      final List<LearningStepSeed> seeds = <LearningStepSeed>[
-                        for (final String line in stepsText.text.split('\n'))
-                          if (line.trim().isNotEmpty) _seedFromLine(line),
-                      ];
-                      final LearningMode nextMode = seeds.isEmpty
-                          ? mode
-                          : LearningMode.full;
-                      Navigator.of(sheetContext).pop(
-                        _NewLearningRequest(
-                          task: selectedTaskId == null
-                              ? null
-                              : candidates.firstWhere(
-                                  (ActionItem item) =>
-                                      item.id == selectedTaskId,
-                                ),
-                          title: title.text.trim(),
-                          type: type,
-                          mode: nextMode,
-                          draft: seeds.isEmpty
-                              ? null
-                              : LearningDraft.custom(
-                                  type: type,
-                                  steps: seeds,
-                                  mode: LearningMode.full,
-                                ),
-                        ),
-                      );
-                    },
-                  ),
-                ],
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text('配对任务（可选）', style: context.texts.labelSmall),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: <Widget>[
-                        AppChip(
-                          label: '不关联任务',
-                          dense: true,
-                          filled: selectedTaskId == null,
-                          color: palette.accent,
-                          onTap: () => setLocal(() => selectedTaskId = null),
-                        ),
-                        for (final ActionItem item in candidates)
-                          AppChip(
-                            label: item.title,
-                            dense: true,
-                            filled: selectedTaskId == item.id,
-                            color: palette.accent,
-                            onTap: () =>
-                                setLocal(() => selectedTaskId = item.id),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    Text(
-                      selectedTaskId == null ? '学习主题' : '学习主题（可留空，默认用任务标题）',
-                      style: context.texts.labelSmall,
-                    ),
-                    const SizedBox(height: 4),
-                    AppTextField(
-                      controller: title,
-                      dense: true,
-                      hintText: '例：用 3 句话解释贝叶斯定理',
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    Text('学习方法', style: context.texts.labelSmall),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: <Widget>[
-                        for (final LearningType item in LearningType.values)
-                          AppChip(
-                            label: item.label,
-                            dense: true,
-                            filled: type == item,
-                            color: palette.accent,
-                            onTap: () => setLocal(() {
-                              type = item;
-                              if (!item.supportsQuick) {
-                                mode = LearningMode.full;
-                              }
-                            }),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    Text('输出档位', style: context.texts.labelSmall),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: <Widget>[
-                        for (final LearningMode item in LearningMode.values)
-                          if (item == LearningMode.full || type.supportsQuick)
-                            AppChip(
-                              label: item.label,
-                              dense: true,
-                              filled: mode == item,
-                              color: palette.accent,
-                              onTap: () => setLocal(() => mode = item),
-                            ),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: Text(
-                            '步骤（每行一个：标题 | 初始内容）',
-                            style: context.texts.labelSmall,
-                          ),
-                        ),
-                        AppGhostButton(
-                          label: '套用模板',
-                          dense: true,
-                          onPressed: () => setLocal(() {
-                            stepsText.text = learningMethods[type]!.steps
-                                .map((step) => step.title)
-                                .join('\n');
-                          }),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    AppTextField(
-                      controller: stepsText,
-                      dense: true,
-                      minLines: 3,
-                      maxLines: 6,
-                      hintText: '设问 | 我已知什么？\n独立输出 | 用三句话说明…',
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Text(
-                      '不关联任务的学习也会进入「进行中草稿」与「输出成果库」，不会占用任务池。',
-                      style: context.texts.labelSmall,
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-        );
-    title.dispose();
-    stepsText.dispose();
-    if (request == null || !mounted) return;
-
-    final LearningSession session;
-    if (request.task != null) {
-      session =
-          sessions.inProgressFor(request.task!.id) ??
-          await sessions.startFor(
-            request.task!,
-            type: request.type,
-            mode: request.mode,
-            draft: request.draft,
-          );
-    } else {
-      session = await sessions.startStandalone(
-        title: request.title,
-        type: request.type,
-        mode: request.mode,
-        draft: request.draft,
-      );
-    }
+    final LearningPlan? plan = await openLearningPlanEditor(context);
+    if (plan == null || !mounted) return;
+    await context.read<LearningPlanRepository>().put(plan);
     if (!mounted) return;
-    setState(() {
-      _activeTaskId = session.actionItemId;
-      _filter = LearningFilter.drafts;
-    });
-  }
-
-  Future<LearningType?> _pickType() {
-    return showAppSheet<LearningType>(
-      context,
-      builder: (BuildContext dialogContext) => const _TypePickerDialog(),
-    );
+    _openPlans();
   }
 
   Future<void> _showArchive(
@@ -822,9 +592,7 @@ class _OutputLearningPageState extends State<OutputLearningPage> {
 
     await context.read<LearningSessionRepository>().softDelete(session.id);
     if (!mounted) return;
-    setState(() {
-      if (_activeTaskId == task.id) _activeTaskId = null;
-    });
+
     _toast('已取消本次学习，任务回到待学');
   }
 
@@ -897,22 +665,6 @@ class _OutputLearningPageState extends State<OutputLearningPage> {
         return '输出成果库';
     }
   }
-}
-
-class _NewLearningRequest {
-  const _NewLearningRequest({
-    required this.task,
-    required this.title,
-    required this.type,
-    required this.mode,
-    required this.draft,
-  });
-
-  final ActionItem? task;
-  final String title;
-  final LearningType type;
-  final LearningMode mode;
-  final LearningDraft? draft;
 }
 
 /// 成果查看：按学习步骤分块展示，每块可独立折叠，也可一键全部展开/收起。
@@ -1189,74 +941,6 @@ class _ArchiveDialogState extends State<_ArchiveDialog> {
                       )
                     : Text('（本次未填写）', style: context.texts.bodySmall),
               ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _TypePickerDialog extends StatelessWidget {
-  const _TypePickerDialog();
-
-  @override
-  Widget build(BuildContext context) {
-    return AppSheetContent(
-      title: '选择学习类型',
-      heightFactor: 0.72,
-      maxWidth: 520,
-      actions: <Widget>[
-        AppGhostButton(
-          label: '取消',
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-      ],
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text('系统会加载对应的方法论步骤流与复习间隔。', style: context.texts.bodySmall),
-          const SizedBox(height: AppSpacing.md),
-          for (final LearningType type in LearningType.values) ...<Widget>[
-            _option(context, type),
-            const SizedBox(height: AppSpacing.sm),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _option(BuildContext context, LearningType type) {
-    final Color tone = LearningVisuals.toneOf(type);
-    final LearningMethodTemplate template = methodOf(type);
-    return InkWell(
-      onTap: () => Navigator.of(context).pop(type),
-      borderRadius: BorderRadius.circular(10),
-      child: Container(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        decoration: BoxDecoration(
-          color: tone.withValues(alpha: 0.05),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: tone.withValues(alpha: 0.3)),
-        ),
-        child: Row(
-          children: <Widget>[
-            StatusDot(color: tone, size: 6),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(type.label, style: context.texts.titleSmall),
-                  const SizedBox(height: 2),
-                  Text(
-                    '${type.tag} · ${template.stepCount} 步 · 复习 ${template.intervals.join('/')} 天'
-                    '${type.supportsQuick ? ' · 支持 5m 微输出' : ''}',
-                    style: context.texts.bodySmall,
-                  ),
-                ],
-              ),
-            ),
-            Icon(Icons.chevron_right_rounded, size: 16, color: tone),
           ],
         ),
       ),
