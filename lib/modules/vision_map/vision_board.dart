@@ -48,6 +48,7 @@ class _VisionBoardViewState extends State<VisionBoardView> {
   final Set<String> _showAll = <String>{};
   final Set<String> _completedOpen = <String>{};
   final Set<String> _expandedTasks = <String>{};
+  final Set<String> _expandedChildCapabilities = <String>{};
   bool _heroCollapsed = false;
 
   List<ActionItem> _tasksOf(Capability capability) =>
@@ -95,6 +96,23 @@ class _VisionBoardViewState extends State<VisionBoardView> {
     final int doneTasks =
         allTasks.where((ActionItem item) => item.isCompleted).length;
 
+    final Set<String> capabilityIds = <String>{
+      for (final Capability capability in widget.capabilities) capability.id,
+    };
+    final Map<String, List<Capability>> childCapabilities =
+        <String, List<Capability>>{};
+    final List<Capability> rootCapabilities = <Capability>[];
+    for (final Capability capability in widget.capabilities) {
+      final String? parentId = capability.parentId;
+      if (parentId != null && capabilityIds.contains(parentId)) {
+        childCapabilities
+            .putIfAbsent(parentId, () => <Capability>[])
+            .add(capability);
+      } else {
+        rootCapabilities.add(capability);
+      }
+    }
+
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
         final double pageWidth = constraints.maxWidth > _maxContentWidth
@@ -126,15 +144,14 @@ class _VisionBoardViewState extends State<VisionBoardView> {
                 if (!_heroCollapsed) ...<Widget>[
                   _buildCapabilityHeader(context, palette, accent),
                   const SizedBox(height: AppSpacing.md),
-                  if (widget.capabilities.isEmpty)
+                  if (rootCapabilities.isEmpty)
                     _buildEmptyCapabilities(context, palette, accent)
                   else
                     Wrap(
                       spacing: gap,
                       runSpacing: gap,
                       children: <Widget>[
-                        for (final Capability capability
-                            in widget.capabilities)
+                        for (final Capability capability in rootCapabilities)
                           SizedBox(
                             width: cardWidth,
                             child: _buildCapabilityCard(
@@ -142,6 +159,8 @@ class _VisionBoardViewState extends State<VisionBoardView> {
                               palette,
                               accent,
                               capability,
+                              childCapabilities[capability.id] ??
+                                  const <Capability>[],
                             ),
                           ),
                       ],
@@ -368,6 +387,7 @@ class _VisionBoardViewState extends State<VisionBoardView> {
     AppPalette palette,
     Color accent,
     Capability capability,
+    List<Capability> children,
   ) {
 
     final List<ActionItem> roots = _rootTasks(capability);
@@ -427,6 +447,7 @@ class _VisionBoardViewState extends State<VisionBoardView> {
                 context,
                 items: <PopupMenuEntry<String>>[
                   _menuItem(context, 'edit', '编辑能力'),
+                  _menuItem(context, 'addChild', '添加子科目'),
                   _menuItem(context, 'milestones', '阶段成果'),
                   _menuItem(context, 'addTask', '添加行动'),
                   _menuItem(context, 'delete', '删除能力', danger: true),
@@ -437,6 +458,11 @@ class _VisionBoardViewState extends State<VisionBoardView> {
                       widget.onCapabilityAction(
                         capability,
                         MapNodeAction.edit,
+                      );
+                    case 'addChild':
+                      widget.onCapabilityAction(
+                        capability,
+                        MapNodeAction.addCapability,
                       );
                     case 'milestones':
                       widget.onCapabilityAction(
@@ -505,21 +531,38 @@ class _VisionBoardViewState extends State<VisionBoardView> {
             spacing: 6,
             runSpacing: 6,
             children: <Widget>[
-              AppChip(label: '${roots.length} 个任务', dense: true),
+              AppChip(
+                label: '${_tasksOf(capability).length} 个任务',
+                dense: true,
+              ),
               AppChip(
                 label:
                     '掌握 ${masteryService.effectiveMastery(capability)}/${capability.targetMastery}',
                 dense: true,
               ),
+              if (children.isNotEmpty)
+                AppChip(
+                  label: '${children.length} 个子科目',
+                  dense: true,
+                ),
               if (milestoneTotal > 0)
                 AppChip(
                   label: '阶段成果 $milestoneDone/$milestoneTotal',
                   dense: true,
                 ),
               if (completed.isNotEmpty)
-                AppChip(label: '已完成 ${completed.length}', dense: true),
+                AppChip(
+                  label:
+                      '已完成 ${_tasksOf(capability).where((ActionItem item) => item.isCompleted).length}',
+                  dense: true,
+                ),
             ],
           ),
+          if (children.isNotEmpty) ...<Widget>[
+            const SizedBox(height: AppSpacing.sm),
+            for (final Capability child in children)
+              _buildChildCapabilityRow(context, palette, accent, child),
+          ],
           if (expanded) ...<Widget>[
             const SizedBox(height: AppSpacing.md),
             Divider(height: 1, color: palette.hairline),
@@ -595,6 +638,106 @@ class _VisionBoardViewState extends State<VisionBoardView> {
               ],
             ],
           ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildChildCapabilityRow(
+    BuildContext context,
+    AppPalette palette,
+    Color accent,
+    Capability child,
+  ) {
+    final CapabilityMasteryService masteryService =
+        context.read<CapabilityMasteryService>();
+    final List<ActionItem> tasks = _tasksOf(child);
+    final bool open = _expandedChildCapabilities.contains(child.id);
+    final List<ActionItem> roots = tasks
+        .where((ActionItem item) => item.parentId == null)
+        .toList(growable: false);
+
+    return Padding(
+      padding: const EdgeInsets.only(left: 2, top: 2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          InkWell(
+            key: ValueKey<String>('vision-board-child-${child.id}'),
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            onTap: () => setState(() {
+              if (!_expandedChildCapabilities.remove(child.id)) {
+                _expandedChildCapabilities.add(child.id);
+              }
+            }),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(6, 6, 2, 6),
+              child: Row(
+                children: <Widget>[
+                  Container(
+                    width: 2,
+                    height: 13,
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.4),
+                      borderRadius: BorderRadius.circular(1),
+                    ),
+                  ),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      child.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.texts.bodyMedium,
+                    ),
+                  ),
+                  if (tasks.isNotEmpty) ...<Widget>[
+                    Text(
+                      '${tasks.length} 行动',
+                      style: context.texts.labelSmall?.copyWith(
+                        color: palette.textTertiary,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                  Text(
+                    '掌握 ${masteryService.effectiveMastery(child)}/${child.targetMastery}',
+                    style: context.texts.labelSmall?.copyWith(
+                      color: palette.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(width: 2),
+                  Icon(
+                    open
+                        ? Icons.keyboard_arrow_up_rounded
+                        : Icons.keyboard_arrow_down_rounded,
+                    size: 15,
+                    color: palette.textTertiary,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (open && roots.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(left: 14),
+              child: Column(
+                children: <Widget>[
+                  for (final ActionItem task in roots)
+                    _buildTaskRow(context, palette, accent, child, task),
+                ],
+              ),
+            ),
+          if (open && roots.isEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 2, 0, 6),
+              child: Text(
+                '还没有行动',
+                style: context.texts.labelSmall?.copyWith(
+                  color: palette.textTertiary,
+                ),
+              ),
+            ),
         ],
       ),
     );

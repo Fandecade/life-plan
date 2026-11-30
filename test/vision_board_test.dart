@@ -13,6 +13,7 @@ void main() {
   late Directory tempDir;
   late Vision vision;
   late Capability design;
+  late Capability motion;
   late ActionItem writing;
   late ActionItem portfolio;
   late ActionItem doneTask;
@@ -35,6 +36,11 @@ void main() {
       visionId: vision.id,
       title: '前端工程',
     );
+    motion = await bootstrap.capabilities.create(
+      visionId: vision.id,
+      title: '交互设计',
+      parentId: design.id,
+    );
     writing = await bootstrap.actions.create(
       title: '写一篇发布文',
       capabilityId: design.id,
@@ -55,6 +61,10 @@ void main() {
       capabilityId: design.id,
     );
     await bootstrap.actions.toggleCompleted(doneTask.id);
+    await bootstrap.actions.create(
+      title: '梳理页面流程',
+      capabilityId: motion.id,
+    );
   });
 
   tearDownAll(() async {
@@ -192,4 +202,5 @@ void main() {
     await tester.pump();
     expect(find.text('产品设计'), findsOneWidget);
   });
+
 }

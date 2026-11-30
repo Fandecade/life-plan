@@ -6,7 +6,8 @@ import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_theme.dart';
 import '../../core/database/repositories.dart';
 import '../../core/models/models.dart';
-import '../../core/utils/progress_weight.dart';
+import '../../core/services/capability_mastery.dart';
+
 import '../../core/widgets/state_views.dart';
 import 'vision_layout.dart';
 import 'vision_nodes.dart';
@@ -411,6 +412,8 @@ class _VisionCanvasState extends State<VisionCanvas> {
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = context.palette;
+    final CapabilityMasteryService mastery =
+        context.read<CapabilityMasteryService>();
 
     _tasksById = <String, ActionItem>{};
     for (final List<ActionItem> list in widget.tasksByCapability.values) {
@@ -566,14 +569,38 @@ class _VisionCanvasState extends State<VisionCanvas> {
         ? const Offset(MapMetrics.taskWidth / 2, MapMetrics.taskHeight)
         : const Offset(MapMetrics.taskWidth, MapMetrics.taskHeight / 2);
 
+    final Map<String, Capability> capabilityById = <String, Capability>{
+      for (final Capability capability in widget.capabilities)
+        capability.id: capability,
+    };
+    const Offset capabilityInLeft = Offset(
+      0,
+      MapMetrics.capabilityHeight / 2,
+    );
+    const Offset capabilityOutRight = Offset(
+      MapMetrics.capabilityWidth,
+      MapMetrics.capabilityHeight / 2,
+    );
+
     for (final Capability capability in widget.capabilities) {
       final Offset? capPosition = capabilityPositions[capability.id];
       if (capPosition == null) continue;
 
+      final String? capabilityParentId = capability.parentId;
+      final Capability? capabilityParent = capabilityParentId == null
+          ? null
+          : capabilityById[capabilityParentId];
+      final Offset? parentPosition = capabilityParent == null
+          ? null
+          : capabilityPositions[capabilityParent.id];
+
       connections.add(
         MapConnection(
-          from: visionAnchor,
-          to: capPosition + capabilityInAnchor,
+          from: parentPosition == null
+              ? visionAnchor
+              : parentPosition + capabilityOutRight,
+          to: capPosition +
+              (parentPosition == null ? capabilityInAnchor : capabilityInLeft),
           highlighted: _selection?.type == MapNodeType.capability &&
               _selection?.id == capability.id,
           dimmed: _capabilityDimmed(capability.id),
@@ -654,13 +681,7 @@ class _VisionCanvasState extends State<VisionCanvas> {
                           onPanEnd: () => _endDrag(vision: widget.vision),
                           child: VisionNodeCard(
                             vision: widget.vision,
-                            completed: _visionCompleted(),
-                            total: _visionTotal(),
-                            progress: ProgressWeight.ratio(<ActionItem>[
-                              for (final List<ActionItem> list
-                                  in widget.tasksByCapability.values)
-                                ...list,
-                            ]),
+                            progress: mastery.progressOfVision(widget.vision.id),
                             capabilityCount: widget.capabilities.length,
                             dimmed: false,
                             selected: _selection?.type == MapNodeType.vision,
@@ -690,14 +711,13 @@ class _VisionCanvasState extends State<VisionCanvas> {
                               onPanEnd: () => _endDrag(capability: capability),
                               child: CapabilityNodeCard(
                                 capability: capability,
-                                completed: _capabilityCompleted(capability.id),
                                 total: (widget.tasksByCapability[capability.id] ??
                                         const <ActionItem>[])
                                     .length,
-                                progress: ProgressWeight.ratio(
-                                  widget.tasksByCapability[capability.id] ??
-                                      const <ActionItem>[],
-                                ),
+                                mastery: mastery.effectiveMastery(capability),
+                                targetMastery: capability.targetMastery,
+                                progress: mastery.progressOf(capability),
+                                allowAddCapability: capability.depth < 1,
                                 dimmed: _capabilityDimmed(capability.id),
                                 selected: _selection?.type == MapNodeType.capability &&
                                     _selection?.id == capability.id,
@@ -786,29 +806,6 @@ class _VisionCanvasState extends State<VisionCanvas> {
           item.copyWith(isCollapsed: !item.isCollapsed),
         );
   }
-
-  int _visionCompleted() {
-    int count = 0;
-    widget.tasksByCapability.forEach((_, List<ActionItem> list) {
-      count += list.where((ActionItem item) => item.isCompleted).length;
-    });
-    return count;
-  }
-
-  int _visionTotal() {
-    int count = 0;
-    widget.tasksByCapability.forEach((_, List<ActionItem> list) {
-      count += list.length;
-    });
-    return count;
-  }
-
-  int _capabilityCompleted(String capabilityId) {
-    final List<ActionItem> list =
-        widget.tasksByCapability[capabilityId] ?? const <ActionItem>[];
-    return list.where((ActionItem item) => item.isCompleted).length;
-  }
-
 }
 
 class _DraggableNode extends StatelessWidget {

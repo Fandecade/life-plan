@@ -115,13 +115,11 @@ class _InlineNodeTitleState extends State<InlineNodeTitle> {
   }
 }
 
-/// 愿景卡：最大尺寸，顶部时间跨度徽章，底部极细主色进度线。
+/// 愿景卡：最大尺寸，顶部时间跨度徽章，底部极细掌握度进度线。
 class VisionNodeCard extends StatelessWidget {
   const VisionNodeCard({
     super.key,
     required this.vision,
-    required this.completed,
-    required this.total,
     required this.progress,
     required this.capabilityCount,
     required this.dimmed,
@@ -134,8 +132,6 @@ class VisionNodeCard extends StatelessWidget {
   });
 
   final Vision vision;
-  final int completed;
-  final int total;
   final double progress;
   final int capabilityCount;
   final bool dimmed;
@@ -240,10 +236,13 @@ class VisionNodeCard extends StatelessWidget {
                   Expanded(
                     child: ProgressHairline(value: ratio, color: accent, height: 2.5),
                   ),
-                  if (total > 0) ...<Widget>[
-                    const SizedBox(width: AppSpacing.sm),
-                    Text('$completed/$total', style: context.texts.labelSmall),
-                  ],
+                  const SizedBox(width: AppSpacing.sm),
+                  Text(
+                    '掌握 ${(ratio * 100).round()}%',
+                    style: context.texts.labelSmall?.copyWith(
+                      color: palette.textTertiary,
+                    ),
+                  ),
                 ],
               ),
             ],
@@ -254,13 +253,14 @@ class VisionNodeCard extends StatelessWidget {
   }
 }
 
-/// 能力卡：中等尺寸，标题 + 右侧极细完成度进度条与数字。
+/// 能力卡：中等尺寸，标题 + 底部掌握度进度条与掌握度数字。
 class CapabilityNodeCard extends StatelessWidget {
   const CapabilityNodeCard({
     super.key,
     required this.capability,
-    required this.completed,
     required this.total,
+    required this.mastery,
+    required this.targetMastery,
     required this.progress,
     required this.dimmed,
     required this.selected,
@@ -269,11 +269,14 @@ class CapabilityNodeCard extends StatelessWidget {
     required this.onAction,
     required this.onCommitTitle,
     required this.onCancelEdit,
+    this.allowAddCapability = true,
   });
 
   final Capability capability;
-  final int completed;
   final int total;
+  final int mastery;
+  final bool allowAddCapability;
+  final int targetMastery;
   final double progress;
   final bool dimmed;
   final bool selected;
@@ -288,10 +291,10 @@ class CapabilityNodeCard extends StatelessWidget {
     final AppPalette palette = context.palette;
     final double ratio = progress.clamp(0.0, 1.0);
 
-    String progressLabel() {
+    String masteryLabel() {
       final List<CapabilityMilestone> milestones = capability.milestones;
-      if (milestones.isEmpty) return '$completed/$total';
-      return '$completed/$total · M ${capability.achievedMilestones}/${milestones.length}';
+      if (milestones.isEmpty) return '掌握 $mastery/$targetMastery';
+      return '掌握 $mastery/$targetMastery · M ${capability.achievedMilestones}/${milestones.length}';
     }
 
     return AnimatedOpacity(
@@ -364,7 +367,7 @@ class CapabilityNodeCard extends StatelessWidget {
                   _NodeMenu(
                     actions: <MapNodeAction>[
                       MapNodeAction.edit,
-                      MapNodeAction.addCapability,
+                      if (allowAddCapability) MapNodeAction.addCapability,
                       MapNodeAction.addTask,
                       MapNodeAction.milestones,
                       MapNodeAction.delete,
@@ -387,7 +390,7 @@ class CapabilityNodeCard extends StatelessWidget {
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   Text(
-                    progressLabel(),
+                    masteryLabel(),
                     style: context.texts.labelSmall?.copyWith(
                       color: total > 0 ? palette.textSecondary : palette.textTertiary,
                     ),

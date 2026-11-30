@@ -17,7 +17,17 @@ class MapMetrics {
 
   static const double visionX = 96;
   static const double capabilityX = 452;
-  static const double taskX = 772;
+
+  /// 父子能力之间的横向缩进。
+  static const double capabilityColumnGap = 44;
+
+  /// 子科目列起点：领域右侧一列。
+  static const double capabilityChildX =
+      capabilityX + capabilityWidth + capabilityColumnGap;
+
+  /// 任务列起点：统一排在能力层之后，避免与子科目列交叉。
+  static const double taskX =
+      capabilityChildX + capabilityWidth + capabilityColumnGap;
 
   /// 任务子级列之间的横向间距。
   static const double taskColumnGap = 44;
@@ -52,9 +62,16 @@ class MindMapLayout {
   final int maxTaskDepth;
 }
 
+int _compareCapability(Capability a, Capability b) {
+  if (a.sortOrder != b.sortOrder) {
+    return a.sortOrder.compareTo(b.sortOrder);
+  }
+  return a.createdAt.compareTo(b.createdAt);
+}
+
 /// 自动树状排版：
-/// 能力沿纵向排列，任务以能力为中心展开；任务可再嵌套子任务，
-/// 每一级任务占据一列，按子树高度排布避免重叠。
+/// 能力按父子层级向右缩进（领域一列、子科目一列），任务统一排在能力层右侧；
+/// 任务可再嵌套子任务，每一级任务占据一列，按子树高度排布避免重叠。
 MindMapLayout buildMindMapLayout({
   required Vision vision,
   required List<Capability> capabilities,
@@ -88,35 +105,57 @@ MindMapLayout buildMindMapLayout({
 
   final List<Capability> visibleCapabilities =
       vision.isCollapsed ? const <Capability>[] : capabilities;
+  final Map<String, Capability> capabilityById = <String, Capability>{
+    for (final Capability capability in visibleCapabilities)
+      capability.id: capability,
+  };
+  final Map<String, List<Capability>> childrenByCapability =
+      <String, List<Capability>>{};
+  final List<Capability> capabilityRoots = <Capability>[];
+  for (final Capability capability in visibleCapabilities) {
+    final String? parentId = capability.parentId;
+    if (parentId != null && capabilityById.containsKey(parentId)) {
+      childrenByCapability
+          .putIfAbsent(parentId, () => <Capability>[])
+          .add(capability);
+    } else {
+      capabilityRoots.add(capability);
+    }
+  }
+  capabilityRoots.sort(_compareCapability);
+  for (final List<Capability> list in childrenByCapability.values) {
+    list.sort(_compareCapability);
+  }
 
   double cursorY = MapMetrics.topPadding;
   int maxDepth = 0;
 
-  for (final Capability capability in visibleCapabilities) {
+  double layoutCapability(Capability capability, int level, double top) {
     final List<ActionItem> all =
         tasksByCapability[capability.id] ?? const <ActionItem>[];
-    // 根任务：没有父任务，或父任务已不在本能力子树中（孤儿节点兜底展示）。
     final List<ActionItem> roots = all
-        .where((ActionItem task) =>
-            task.parentId == null || !tasksById.containsKey(task.parentId))
+        .where(
+          (ActionItem task) =>
+              task.parentId == null || !tasksById.containsKey(task.parentId),
+        )
         .toList(growable: false);
 
     final bool showTasks = !capability.isCollapsed && roots.isNotEmpty;
     final double tasksHeight =
         showTasks ? _measureTaskTree(roots, childrenByParent) : 0;
-    final double blockHeight =
+    final double ownHeight =
         math.max(tasksHeight, MapMetrics.capabilityHeight);
 
-    final double capabilityTop =
-        cursorY + (blockHeight - MapMetrics.capabilityHeight) / 2;
     capabilityPositions[capability.id] = Offset(
-      MapMetrics.capabilityX + capability.posX,
-      capabilityTop + capability.posY,
+      MapMetrics.capabilityX +
+          level *
+              (MapMetrics.capabilityWidth + MapMetrics.capabilityColumnGap) +
+          capability.posX,
+      top + (ownHeight - MapMetrics.capabilityHeight) / 2 + capability.posY,
     );
 
     if (showTasks) {
-      final double startY =
-          capabilityTop + MapMetrics.capabilityHeight / 2 - tasksHeight / 2;
+      final double startY = top + (ownHeight - tasksHeight) / 2;
       final int deepest = _layoutTaskTree(
         roots,
         0,
@@ -128,10 +167,21 @@ MindMapLayout buildMindMapLayout({
       maxDepth = math.max(maxDepth, deepest);
     }
 
-    cursorY += blockHeight + MapMetrics.capabilityGapY;
+    double next = top + ownHeight;
+    for (final Capability child
+        in childrenByCapability[capability.id] ?? const <Capability>[]) {
+      next += MapMetrics.capabilityGapY;
+      next = layoutCapability(child, level + 1, next);
+    }
+    return next;
   }
 
-  final double abilityAreaHeight = visibleCapabilities.isEmpty
+  for (final Capability root in capabilityRoots) {
+    cursorY = layoutCapability(root, 0, cursorY);
+    cursorY += MapMetrics.capabilityGapY;
+  }
+
+  final double abilityAreaHeight = capabilityRoots.isEmpty
       ? 0
       : math.max(0, cursorY - MapMetrics.topPadding - MapMetrics.capabilityGapY);
 
@@ -141,7 +191,7 @@ MindMapLayout buildMindMapLayout({
   );
 
   final double contentHeight = math.max(
-    cursorY - (visibleCapabilities.isEmpty ? 0 : MapMetrics.capabilityGapY),
+    cursorY - (capabilityRoots.isEmpty ? 0 : MapMetrics.capabilityGapY),
     visionTop + MapMetrics.visionHeight,
   );
 
@@ -249,6 +299,28 @@ MindMapLayout _buildVerticalLayout({
 
   final List<Capability> visibleCapabilities =
       vision.isCollapsed ? const <Capability>[] : capabilities;
+  final Map<String, Capability> capabilityById = <String, Capability>{
+    for (final Capability capability in visibleCapabilities)
+      capability.id: capability,
+  };
+  final Map<String, List<Capability>> childrenByCapability =
+      <String, List<Capability>>{};
+  final List<Capability> capabilityRoots = <Capability>[];
+  for (final Capability capability in visibleCapabilities) {
+    final String? parentId = capability.parentId;
+    if (parentId != null && capabilityById.containsKey(parentId)) {
+      childrenByCapability
+          .putIfAbsent(parentId, () => <Capability>[])
+          .add(capability);
+    } else {
+      capabilityRoots.add(capability);
+    }
+  }
+  capabilityRoots.sort(_compareCapability);
+  for (final List<Capability> list in childrenByCapability.values) {
+    list.sort(_compareCapability);
+  }
+
   final Map<String, List<ActionItem>> rootsByCapability =
       <String, List<ActionItem>>{};
   for (final Capability capability in visibleCapabilities) {
@@ -268,36 +340,69 @@ MindMapLayout _buildVerticalLayout({
   double cursorX = MapMetrics.edgePadding;
   int maxDepth = 0;
 
-  for (final Capability capability in visibleCapabilities) {
+  double ownColumnWidth(Capability capability) {
     final List<ActionItem> roots = rootsByCapability[capability.id]!;
-    final bool showTasks = !capability.isCollapsed && roots.isNotEmpty;
-    final double tasksWidth =
-        showTasks ? _measureTaskTreeWidth(roots, childrenByParent) : 0;
-    final double blockWidth = math.max(MapMetrics.capabilityWidth, tasksWidth);
+    if (capability.isCollapsed || roots.isEmpty) {
+      return MapMetrics.capabilityWidth;
+    }
+    return math.max(
+      MapMetrics.capabilityWidth,
+      _measureTaskTreeWidth(roots, childrenByParent),
+    );
+  }
 
-    final double capabilityX =
-        cursorX + (blockWidth - MapMetrics.capabilityWidth) / 2;
+  double blockWidth(Capability capability) {
+    final double own = ownColumnWidth(capability);
+    final List<Capability> children =
+        childrenByCapability[capability.id] ?? const <Capability>[];
+    if (children.isEmpty) return own;
+    double childrenWidth = 0;
+    for (int index = 0; index < children.length; index++) {
+      if (index > 0) childrenWidth += 44;
+      childrenWidth += blockWidth(children[index]);
+    }
+    return own + 44 + childrenWidth;
+  }
+
+  void layoutBlock(Capability capability, double left, double nodeY) {
+    final double own = ownColumnWidth(capability);
     capabilityPositions[capability.id] = Offset(
-      capabilityX + capability.posX,
-      abilityRowY + capability.posY,
+      left + (own - MapMetrics.capabilityWidth) / 2 + capability.posX,
+      nodeY + capability.posY,
     );
 
-    if (showTasks) {
-      final double startX = cursorX + (blockWidth - tasksWidth) / 2;
-      final double startY =
-          abilityRowY + MapMetrics.capabilityHeight + 36;
+    final List<Capability> children =
+        childrenByCapability[capability.id] ?? const <Capability>[];
+    final double childRowY =
+        nodeY + MapMetrics.capabilityHeight + MapMetrics.capabilityColumnGap - 16;
+    double childX = left + own + 44;
+    for (final Capability child in children) {
+      layoutBlock(child, childX, childRowY);
+      childX += blockWidth(child) + 44;
+    }
+
+    final List<ActionItem> roots = rootsByCapability[capability.id]!;
+    if (!capability.isCollapsed && roots.isNotEmpty) {
+      final double tasksWidth = _measureTaskTreeWidth(roots, childrenByParent);
+      final double taskRowY = children.isEmpty
+          ? nodeY + MapMetrics.capabilityHeight + 36
+          : childRowY + MapMetrics.capabilityHeight + 36;
+      final double startX = left + (own - tasksWidth) / 2;
       final int deepest = _layoutVerticalTaskTree(
         roots,
         0,
         startX,
-        startY,
+        taskRowY,
         taskPositions,
         childrenByParent,
       );
       maxDepth = math.max(maxDepth, deepest);
     }
+  }
 
-    cursorX += blockWidth + 56;
+  for (final Capability root in capabilityRoots) {
+    layoutBlock(root, cursorX, abilityRowY);
+    cursorX += blockWidth(root) + 56;
   }
 
   double maxTaskBottom = abilityRowY + MapMetrics.capabilityHeight;
@@ -305,6 +410,12 @@ MindMapLayout _buildVerticalLayout({
     maxTaskBottom = math.max(
       maxTaskBottom,
       position.dy + MapMetrics.taskHeight,
+    );
+  }
+  for (final Offset position in capabilityPositions.values) {
+    maxTaskBottom = math.max(
+      maxTaskBottom,
+      position.dy + MapMetrics.capabilityHeight,
     );
   }
   final double contentHeight = maxTaskBottom;

@@ -22,6 +22,18 @@ void main() {
         isCollapsed: collapsed,
       );
 
+  Capability makeChild(String id, String parentId, {bool collapsed = false}) =>
+      Capability(
+        id: id,
+        createdAt: now,
+        updatedAt: now,
+        visionId: 'v1',
+        title: id,
+        parentId: parentId,
+        depth: 1,
+        isCollapsed: collapsed,
+      );
+
   ActionItem makeTask(
     String id,
     String capabilityId, {
@@ -312,5 +324,51 @@ void main() {
       collapsed.capabilityTopLeft['c2']!.dx,
       lessThan(expanded.capabilityTopLeft['c2']!.dx),
     );
+  });
+
+
+  test('横向布局：子科目缩进到领域右侧一列，任务统一排在能力层右侧', () {
+    final MindMapLayout layout = buildMindMapLayout(
+      vision: makeVision(),
+      capabilities: <Capability>[
+        makeCapability('d1'),
+        makeChild('s1', 'd1'),
+      ],
+      tasksByCapability: <String, List<ActionItem>>{
+        'd1': <ActionItem>[makeTask('t1', 'd1')],
+        's1': <ActionItem>[makeTask('t2', 's1')],
+      },
+    );
+
+    expect(layout.capabilityTopLeft['d1']!.dx, MapMetrics.capabilityX);
+    expect(layout.capabilityTopLeft['s1']!.dx, MapMetrics.capabilityChildX);
+    expect(
+      layout.capabilityTopLeft['s1']!.dy,
+      greaterThan(layout.capabilityTopLeft['d1']!.dy),
+      reason: '子科目应排在父领域之后，而不是与领域同一行',
+    );
+    expect(layout.taskTopLeft['t1']!.dx, MapMetrics.taskX);
+    expect(layout.taskTopLeft['t2']!.dx, MapMetrics.taskX);
+    expect(
+      layout.taskTopLeft['t2']!.dy,
+      greaterThan(layout.taskTopLeft['t1']!.dy),
+    );
+  });
+
+  test('纵向布局：子科目在父科目下方缩进，不在同一行', () {
+    final MindMapLayout layout = buildMindMapLayout(
+      vision: makeVision(),
+      capabilities: <Capability>[
+        makeCapability('d1'),
+        makeChild('s1', 'd1'),
+      ],
+      tasksByCapability: <String, List<ActionItem>>{},
+      vertical: true,
+    );
+
+    final Offset parent = layout.capabilityTopLeft['d1']!;
+    final Offset child = layout.capabilityTopLeft['s1']!;
+    expect(child.dy, greaterThan(parent.dy), reason: '子科目应在父领域下方');
+    expect(child.dx, greaterThan(parent.dx), reason: '子科目应向右缩进');
   });
 }
