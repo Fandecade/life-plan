@@ -221,6 +221,10 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
+    // 未排期组默认折叠，先展开再找目标任务。
+    await tester.tap(find.textContaining('未排期').first);
+    await tester.pump();
+
     final Finder panelScroll = find
         .descendant(
           of: find.byType(InboxPanel),

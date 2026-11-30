@@ -28,6 +28,8 @@ class _InboxPanelState extends State<InboxPanel> {
   final TextEditingController _controller = TextEditingController();
   final FocusNode _focusNode = FocusNode();
   bool _submitting = false;
+  bool _scheduledExpanded = true;
+  bool _inboxExpanded = false;
 
   @override
   void dispose() {
@@ -43,7 +45,10 @@ class _InboxPanelState extends State<InboxPanel> {
     await context.read<ActionItemRepository>().create(title: text);
     if (!mounted) return;
     _controller.clear();
-    _submitting = false;
+    setState(() {
+      _submitting = false;
+      _inboxExpanded = true;
+    });
     _focusNode.requestFocus();
   }
 
@@ -71,6 +76,33 @@ class _InboxPanelState extends State<InboxPanel> {
     if (!mounted) return;
     _toast(
       '已排入 ${AppDate.friendlyDay(result.start)} ${AppDate.timeLabel(result.start)}',
+    );
+  }
+
+  Widget _groupHeader(
+    BuildContext context, {
+    required String title,
+    required int count,
+    required bool expanded,
+    required VoidCallback onToggle,
+    String? subtitle,
+  }) {
+    final AppPalette palette = context.palette;
+    return InkWell(
+      onTap: onToggle,
+      borderRadius: BorderRadius.circular(AppRadius.sm),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: SectionHeader(
+          title: '$title · $count',
+          subtitle: subtitle,
+          trailing: Icon(
+            expanded ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+            size: 18,
+            color: palette.textTertiary,
+          ),
+        ),
+      ),
     );
   }
 
@@ -159,9 +191,28 @@ class _InboxPanelState extends State<InboxPanel> {
         Expanded(
           child: Consumer<ActionItemRepository>(
             builder: (BuildContext context, ActionItemRepository repo, _) {
-              final List<ActionItem> inbox = repo.inboxItems;
-              final List<ActionItem> scheduled = repo.scheduledItems;
-              final TimeBlockRepository blocks = context.watch<TimeBlockRepository>();
+              final TimeBlockRepository blocks =
+                  context.watch<TimeBlockRepository>();
+              final List<ActionItem> scheduled = <ActionItem>[
+                ...repo.scheduledItems,
+                ...repo.inboxItems.where(
+                  (ActionItem item) => item.scheduledDate != null,
+                ),
+              ]..sort((ActionItem a, ActionItem b) {
+                  final DateTime aDate = a.scheduledDate ?? a.createdAt;
+                  final DateTime bDate = b.scheduledDate ?? b.createdAt;
+                  final int byDate = aDate.compareTo(bDate);
+                  return byDate != 0
+                      ? byDate
+                      : a.createdAt.compareTo(b.createdAt);
+                });
+              final List<ActionItem> inbox = repo.inboxItems
+                  .where((ActionItem item) => item.scheduledDate == null)
+                  .toList()
+                ..sort(
+                  (ActionItem a, ActionItem b) =>
+                      a.createdAt.compareTo(b.createdAt),
+                );
 
               return ListView(
                 padding: const EdgeInsets.fromLTRB(
@@ -171,7 +222,7 @@ class _InboxPanelState extends State<InboxPanel> {
                   AppSpacing.xl,
                 ),
                 children: <Widget>[
-                  if (inbox.isEmpty)
+                  if (scheduled.isEmpty && inbox.isEmpty)
                     const EmptyState(
                       compact: true,
                       icon: Icons.inbox_outlined,
@@ -179,35 +230,54 @@ class _InboxPanelState extends State<InboxPanel> {
                       description: '任何还没安排时间的事，都可以先放在这里。',
                     )
                   else ...<Widget>[
-                    SectionHeader(title: '待排期 · ${inbox.length}'),
-                    const SizedBox(height: AppSpacing.sm),
-                    ...inbox.map(
-                      (ActionItem item) => _InboxRow(
-                        item: item,
-                        block: blocks.forActionItem(item.id),
-                        onOpen: () => ui.openDetail(item.id),
-                        onSchedule: () => _schedule(item),
-                        onToggle: () => _toggleItem(context, item),
+                    if (scheduled.isNotEmpty) ...<Widget>[
+                      _groupHeader(
+                        context,
+                        title: '已排日期',
+                        count: scheduled.length,
+                        subtitle: '可在时间盒模块查看完整排期',
+                        expanded: _scheduledExpanded,
+                        onToggle: () => setState(
+                          () => _scheduledExpanded = !_scheduledExpanded,
+                        ),
                       ),
-                    ),
-                  ],
-                  if (scheduled.isNotEmpty) ...<Widget>[
-                    const SizedBox(height: AppSpacing.lg),
-                    const SectionHeader(
-                      title: '已排期',
-                      subtitle: '可在时间盒模块查看完整排期',
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    ...scheduled.take(4).map(
+                      if (_scheduledExpanded) ...<Widget>[
+                        const SizedBox(height: AppSpacing.sm),
+                        ...scheduled.map(
                           (ActionItem item) => _InboxRow(
                             item: item,
                             block: blocks.forActionItem(item.id),
-                            muted: true,
                             onOpen: () => ui.openDetail(item.id),
-                            onSchedule: () {},
+                            onSchedule: () => _schedule(item),
                             onToggle: () => _toggleItem(context, item),
                           ),
                         ),
+                      ],
+                    ],
+                    if (inbox.isNotEmpty) ...<Widget>[
+                      const SizedBox(height: AppSpacing.lg),
+                      _groupHeader(
+                        context,
+                        title: '未排期',
+                        count: inbox.length,
+                        expanded: _inboxExpanded,
+                        onToggle: () => setState(
+                          () => _inboxExpanded = !_inboxExpanded,
+                        ),
+                      ),
+                      if (_inboxExpanded) ...<Widget>[
+                        const SizedBox(height: AppSpacing.sm),
+                        ...inbox.map(
+                          (ActionItem item) => _InboxRow(
+                            item: item,
+                            block: blocks.forActionItem(item.id),
+                            onOpen: () => ui.openDetail(item.id),
+                            onSchedule: () => _schedule(item),
+                            onToggle: () => _toggleItem(context, item),
+                          ),
+                        ),
+                      ],
+                    ],
                   ],
                 ],
               );
@@ -226,12 +296,10 @@ class _InboxRow extends StatelessWidget {
     required this.onSchedule,
     required this.onToggle,
     this.block,
-    this.muted = false,
   });
 
   final ActionItem item;
   final TimeBlock? block;
-  final bool muted;
   final VoidCallback onOpen;
   final VoidCallback onSchedule;
   final VoidCallback onToggle;
@@ -263,7 +331,7 @@ class _InboxRow extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: context.texts.bodyLarge?.copyWith(
-                    color: muted ? palette.textSecondary : palette.textPrimary,
+                    color: palette.textPrimary,
                     decoration:
                         item.isCompleted ? TextDecoration.lineThrough : null,
                     decorationColor: palette.textTertiary,
@@ -291,18 +359,22 @@ class _InboxRow extends StatelessWidget {
                       MetaText(
                         '${AppDate.friendlyDay(block!.startAt)} ${AppDate.timeLabel(block!.startAt)}',
                         icon: Icons.event_outlined,
+                      )
+                    else if (item.scheduledDate != null)
+                      MetaText(
+                        AppDate.friendlyDay(item.scheduledDate!),
+                        icon: Icons.calendar_today_outlined,
                       ),
                   ],
                 ),
               ],
             ),
           ),
-          if (!muted)
-            AppIconButton(
-              icon: Icons.event_available_outlined,
-              tooltip: '排入时间盒',
-              onPressed: onSchedule,
-            ),
+          AppIconButton(
+            icon: Icons.event_available_outlined,
+            tooltip: '排入时间盒',
+            onPressed: onSchedule,
+          ),
         ],
       ),
     );
