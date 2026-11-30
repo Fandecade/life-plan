@@ -191,11 +191,28 @@ class _RoutineGridState extends State<_RoutineGrid> {
                   for (int weekday = 1; weekday <= 7; weekday++)
                     SizedBox(
                       width: columnWidth,
-                      height: 34,
+                      height: 40,
                       child: Center(
-                        child: Text(
-                          '周${weekdayShortLabels[weekday - 1]}',
-                          style: context.texts.labelMedium,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: weekday == DateTime.now().weekday
+                                ? palette.accent
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            '周${weekdayShortLabels[weekday - 1]}',
+                            style: context.texts.labelMedium?.copyWith(
+                              color: weekday == DateTime.now().weekday
+                                  ? palette.background
+                                  : palette.textSecondary,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -211,13 +228,15 @@ class _RoutineGridState extends State<_RoutineGrid> {
                       height: contentHeight,
                       child: Stack(
                         children: <Widget>[
-                          for (int hour = startHour; hour <= endHour; hour += 2)
+                          for (int hour = startHour; hour <= endHour; hour++)
                             Positioned(
                               top: (hour - startHour) * hourHeight,
                               right: 6,
                               child: Text(
                                 '${AppDate.two(hour)}:00',
-                                style: context.texts.labelSmall,
+                                style: context.texts.labelSmall?.copyWith(
+                                  color: palette.textTertiary,
+                                ),
                               ),
                             ),
                         ],
@@ -312,7 +331,7 @@ class _RoutineGridState extends State<_RoutineGrid> {
                   hourHeight: hourHeight,
                   startHour: startHour.toDouble(),
                   endHour: endHour.toDouble(),
-                  color: palette.hairline,
+                  color: palette.hairline.withValues(alpha: 0.55),
                 ),
                 child: const SizedBox.expand(),
               ),
@@ -360,18 +379,15 @@ class _RoutineGridState extends State<_RoutineGrid> {
           children: <Widget>[
             Container(
               decoration: BoxDecoration(
-                color: tone.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(
-                  color: tone.withValues(alpha: 0.45),
-                  width: 1,
-                ),
+                color: timeBlockFill(tone, palette, dark: context.isDarkMode),
+                borderRadius: BorderRadius.circular(timeBlockRadius),
               ),
-              padding: const EdgeInsets.fromLTRB(5, 3, 4, 2),
+              padding: timeBlockPadding,
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: <Widget>[
                   Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: <Widget>[
                       Icon(
                         linked ? Icons.link_rounded : Icons.repeat_rounded,
@@ -379,16 +395,14 @@ class _RoutineGridState extends State<_RoutineGrid> {
                         color: tone,
                       ),
                       const SizedBox(width: 3),
-                      Expanded(
+                      Flexible(
                         child: Text(
                           routine.title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: context.texts.labelSmall?.copyWith(
-                            fontSize: 10.5,
-                            color: palette.textPrimary,
-                            fontWeight: FontWeight.w500,
-                          ),
+                          textAlign: TextAlign.center,
+                          style: timeBlockTitleStyle(context, palette)
+                              ?.copyWith(fontSize: 11),
                         ),
                       ),
                     ],
@@ -400,7 +414,8 @@ class _RoutineGridState extends State<_RoutineGrid> {
                       ' - ${AppDate.durationLabel(routine.durationMinutes)}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: context.texts.labelSmall?.copyWith(fontSize: 9),
+                      textAlign: TextAlign.center,
+                      style: timeBlockMetaStyle(context, palette),
                     ),
                   ],
                 ],

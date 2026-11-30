@@ -130,6 +130,34 @@ int totalMinutesOf(Iterable<TimeBlock> blocks) {
   return total;
 }
 
+/// 时间块统一视觉：能力色浅实底 + 8 圆角 + 无描边，三处视图共用。
+const double timeBlockRadius = 8;
+const EdgeInsets timeBlockPadding = EdgeInsets.fromLTRB(6, 3, 6, 3);
+
+Color timeBlockFill(Color tone, AppPalette palette, {required bool dark}) {
+  return Color.alphaBlend(
+    tone.withValues(alpha: dark ? 0.40 : 0.20),
+    palette.surface,
+  );
+}
+
+/// 时间块标题：统一字号与颜色，块内文字居中。
+TextStyle? timeBlockTitleStyle(BuildContext context, AppPalette palette) =>
+    context.texts.labelMedium?.copyWith(
+      fontSize: 11.5,
+      height: 1.25,
+      fontWeight: FontWeight.w500,
+      color: palette.textPrimary,
+    );
+
+/// 时间块次要信息（时间/备注/关联标签）。
+TextStyle? timeBlockMetaStyle(BuildContext context, AppPalette palette) =>
+    context.texts.labelSmall?.copyWith(
+      fontSize: 9.5,
+      height: 1.2,
+      color: palette.textSecondary,
+    );
+
 /// 低饱和能力色板：用能力顺序稳定区分色块。
 const List<Color> softCapabilityTones = <Color>[
   Color(0xFF5C7290),

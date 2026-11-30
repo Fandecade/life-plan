@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import '../../app/theme/app_colors.dart';
 import '../../core/models/models.dart';
 import '../../core/utils/date_utils.dart';
-import '../../core/widgets/state_views.dart';
 import 'routine_schedule_view.dart';
 import 'time_box_common.dart';
 
@@ -90,7 +89,7 @@ class _WeekViewState extends State<WeekView> {
               Container(
                 height: 52,
                 decoration: BoxDecoration(
-                  border: Border(bottom: BorderSide(color: palette.hairline)),
+                  border: Border(bottom: BorderSide(color: palette.hairline.withValues(alpha: 0.6))),
                 ),
                 child: Row(
                   children: <Widget>[
@@ -120,13 +119,15 @@ class _WeekViewState extends State<WeekView> {
                         children: <Widget>[
                           for (int hour = TimeBoxMetrics.startHour;
                               hour <= TimeBoxMetrics.endHour;
-                              hour += 2)
+                              hour++)
                             Positioned(
                               top: (hour - TimeBoxMetrics.startHour) * _hourHeight,
                               right: 8,
                               child: Text(
                                 '${hour.toString().padLeft(2, '0')}:00',
-                                style: context.texts.labelSmall,
+                                style: context.texts.labelSmall?.copyWith(
+                                  color: palette.textTertiary,
+                                ),
                               ),
                             ),
                         ],
@@ -162,31 +163,46 @@ class _WeekViewState extends State<WeekView> {
     final bool isToday = AppDate.isSameDay(day, DateTime.now());
     final int minutes = totalMinutesOf(dayBlocks);
 
+    final Color foreground =
+        isToday ? palette.background : palette.textPrimary;
+
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: <Widget>[
-        Text('周${weekdayShortLabels[index]}', style: context.texts.labelSmall),
-        const SizedBox(height: 1),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            Text(
-              '${day.day}',
-              style: context.texts.titleSmall?.copyWith(
-                color: isToday ? palette.accent : palette.textPrimary,
-                fontWeight: isToday ? FontWeight.w600 : FontWeight.w500,
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            color: isToday ? palette.accent : Colors.transparent,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(
+                '周${weekdayShortLabels[index]}',
+                style: context.texts.labelSmall?.copyWith(
+                  color: isToday ? foreground : palette.textTertiary,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
-            ),
-            if (isToday) ...<Widget>[
-              const SizedBox(width: 4),
-              StatusDot(color: palette.accent, size: 4),
+              const SizedBox(width: 5),
+              Text(
+                '${day.day}',
+                style: context.texts.titleSmall?.copyWith(
+                  color: foreground,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ],
-          ],
+          ),
         ),
-        const SizedBox(height: 1),
+        const SizedBox(height: 2),
         Text(
           minutes > 0 ? AppDate.durationLabel(minutes) : '—',
-          style: context.texts.labelSmall,
+          style: context.texts.labelSmall?.copyWith(
+            fontSize: 9.5,
+            color: isToday ? palette.accent : palette.textTertiary,
+          ),
         ),
       ],
     );
@@ -204,7 +220,7 @@ class _WeekViewState extends State<WeekView> {
       width: _columnWidth,
       height: contentHeight,
       decoration: BoxDecoration(
-        border: Border(left: BorderSide(color: palette.hairline)),
+        border: Border(left: BorderSide(color: palette.hairline.withValues(alpha: 0.55))),
       ),
       child: Stack(
         clipBehavior: Clip.none,
@@ -230,7 +246,7 @@ class _WeekViewState extends State<WeekView> {
                   ),
                   child: Column(
                     children: <Widget>[
-                      Container(height: 1, color: palette.hairline),
+                      Container(height: 1, color: palette.hairline.withValues(alpha: 0.55)),
                       const Spacer(),
                     ],
                   ),
@@ -412,22 +428,20 @@ class _WeekViewState extends State<WeekView> {
 
     return Container(
       decoration: BoxDecoration(
-        color: tone.withValues(alpha: context.isDarkMode ? 0.26 : 0.14),
-        borderRadius: BorderRadius.circular(4),
-        border: Border(left: BorderSide(color: tone, width: 2)),
+        color: timeBlockFill(tone, palette, dark: context.isDarkMode),
+        borderRadius: BorderRadius.circular(timeBlockRadius),
       ),
-      padding: const EdgeInsets.fromLTRB(4, 1, 3, 1),
-      child: Text(
-        block.title,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: context.texts.labelSmall?.copyWith(
-          fontSize: 10.5,
-          color: palette.textPrimary,
-          height: 1.25,
-          decoration:
-              block.isCompleted ? TextDecoration.lineThrough : null,
-          decorationColor: palette.textTertiary,
+      padding: timeBlockPadding,
+      child: Center(
+        child: Text(
+          block.title,
+          textAlign: TextAlign.center,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: timeBlockTitleStyle(context, palette)?.copyWith(
+            decoration: block.isCompleted ? TextDecoration.lineThrough : null,
+            decorationColor: palette.textTertiary,
+          ),
         ),
       ),
     );

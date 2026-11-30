@@ -358,7 +358,9 @@ class _DayViewState extends State<DayView>
                                 offset: const Offset(0, -5),
                                 child: Text(
                                   '${hour.toString().padLeft(2, '0')}:00',
-                                  style: context.texts.labelSmall,
+                                  style: context.texts.labelSmall?.copyWith(
+                                    color: palette.textTertiary,
+                                  ),
                                 ),
                               ),
                             ),
@@ -557,24 +559,10 @@ class _DayViewState extends State<DayView>
           children: <Widget>[
             Container(
               decoration: BoxDecoration(
-color: context.isRefreshStyle
-                  ? palette.accentSoft.withValues(
-                      alpha: context.isDarkMode ? 0.9 : 0.85,
-                    )
-                  : tone.withValues(
-                      alpha: context.isDarkMode ? 0.34 : 0.2,
-                    ),
-              borderRadius: BorderRadius.circular(
-                context.isRefreshStyle ? 14 : 7,
+                color: timeBlockFill(tone, palette, dark: context.isDarkMode),
+                borderRadius: BorderRadius.circular(timeBlockRadius),
               ),
-              border: Border(
-                left: BorderSide(
-                  color: context.isRefreshStyle ? palette.accent : tone,
-                  width: 3,
-                ),
-              ),
-              ),
-              padding: const EdgeInsets.fromLTRB(8, 3, 4, 3),
+              padding: const EdgeInsets.fromLTRB(6, 3, 6, 3),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: <Widget>[
