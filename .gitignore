@@ -55,3 +55,8 @@ server/dev.db
 server/dev.db-journal
 server/.env
 server-deploy.zip
+# pacman 打包产物
+/packaging/pkg/
+/packaging/src/
+/packaging/bundle/
+/packaging/*.pkg.tar.zst

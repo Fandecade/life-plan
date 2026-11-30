@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Life Planner
+Name[zh_CN]=人生规划
+GenericName=Personal Growth & Time Management
+GenericName[zh_CN]=个人成长与时间管理
+Comment=跨平台个人成长与时间管理系统
+Comment[zh_CN]=人生规划图谱 / 全局时间盒 / 输出式学习 / 福格微习惯 / 及时复盘
+Exec=/opt/life-planner/life_planner %U
+Icon=life-planner
+Terminal=false
+Categories=Office;ProjectManagement;Utility;
+Keywords=life;plan;todo;habit;review;planning;
+StartupNotify=true
