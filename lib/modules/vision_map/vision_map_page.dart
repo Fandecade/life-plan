@@ -19,6 +19,7 @@ import 'vision_canvas.dart';
 import 'capability_milestones_dialog.dart';
 import 'vision_editor_dialogs.dart';
 import 'vision_nodes.dart';
+import 'vision_tree_view.dart';
 
 class VisionMapPage extends StatefulWidget {
   const VisionMapPage({super.key});
@@ -143,25 +144,69 @@ class _VisionMapPageState extends State<VisionMapPage>
       );
     }
 
-    final List<Capability> capabilities = context
+    final List<Capability> allCapabilities = context
         .watch<CapabilityRepository>()
         .all
         .where((Capability capability) => capability.visionId == vision.id)
+        .toList(growable: false)
+      ..sort(CapabilityRepository.compareOrder);
+
+    // P0：画布与卡片只展示领域/科目两层；主题与知识点的行动上卷到最近科目。
+    final List<Capability> capabilities = allCapabilities
+        .where((Capability capability) => capability.depth <= 1)
         .toList(growable: false);
+    final Map<String, Capability> allById = <String, Capability>{
+      for (final Capability capability in allCapabilities)
+        capability.id: capability,
+    };
+
+    Capability? visibleOwnerOf(String? capabilityId) {
+      String? current = capabilityId;
+      final Set<String> guard = <String>{};
+      while (current != null && guard.add(current)) {
+        final Capability? node = allById[current];
+        if (node == null) return null;
+        if (node.depth <= 1) return node;
+        current = node.parentId;
+      }
+      return null;
+    }
+
     final List<ActionItem> actionItems = context
         .watch<ActionItemRepository>()
         .all;
 
     final Map<String, List<ActionItem>> tasksByCapability =
-        <String, List<ActionItem>>{};
-    for (final Capability capability in capabilities) {
-      final List<ActionItem> tasks = actionItems
-          .where((ActionItem item) => item.capabilityId == capability.id)
-          .toList();
+        <String, List<ActionItem>>{
+          for (final Capability capability in capabilities)
+            capability.id: <ActionItem>[],
+        };
+    for (final ActionItem item in actionItems) {
+      final Capability? owner = visibleOwnerOf(item.capabilityId);
+      if (owner == null) continue;
+      tasksByCapability[owner.id]!.add(item);
+    }
+    for (final List<ActionItem> tasks in tasksByCapability.values) {
       tasks.sort(
         (ActionItem a, ActionItem b) => a.createdAt.compareTo(b.createdAt),
       );
-      tasksByCapability[capability.id] = tasks;
+    }
+
+    // 树视图按真实归属展示，行动仍挂在原来的主题/科目下。
+    final Map<String, List<ActionItem>> tasksByCapabilityAll =
+        <String, List<ActionItem>>{
+          for (final Capability capability in allCapabilities)
+            capability.id: <ActionItem>[],
+        };
+    for (final ActionItem item in actionItems) {
+      final String? capabilityId = item.capabilityId;
+      if (capabilityId == null) continue;
+      tasksByCapabilityAll[capabilityId]?.add(item);
+    }
+    for (final List<ActionItem> tasks in tasksByCapabilityAll.values) {
+      tasks.sort(
+        (ActionItem a, ActionItem b) => a.createdAt.compareTo(b.createdAt),
+      );
     }
 
     return Column(
@@ -190,6 +235,24 @@ class _VisionMapPageState extends State<VisionMapPage>
                           _handleCapabilityAction(
                             capability,
                             tasksByCapability[capability.id] ??
+                                const <ActionItem>[],
+                            action,
+                          ),
+                )
+              : viewMode == VisionViewMode.tree
+              ? VisionTreeView(
+                  key: ValueKey<String>('vision-tree-${vision.id}'),
+                  vision: vision,
+                  capabilities: allCapabilities,
+                  tasksByCapability: tasksByCapabilityAll,
+                  onOpenTask: (ActionItem item) =>
+                      context.read<UiController>().openDetail(item.id),
+                  onToggleTask: _toggleTask,
+                  onCapabilityAction:
+                      (Capability capability, MapNodeAction action) =>
+                          _handleCapabilityAction(
+                            capability,
+                            tasksByCapabilityAll[capability.id] ??
                                 const <ActionItem>[],
                             action,
                           ),
@@ -417,7 +480,7 @@ class _VisionMapPageState extends State<VisionMapPage>
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
       child: LayoutBuilder(
         builder: (BuildContext context, BoxConstraints constraints) {
-          final bool boardMode = viewMode == VisionViewMode.board;
+          final bool boardMode = viewMode != VisionViewMode.map;
           final bool needsCompact =
               constraints.maxWidth < visions.length * 150 + 350;
           final bool editing = _editingPills;
@@ -434,6 +497,10 @@ class _VisionMapPageState extends State<VisionMapPage>
               SegmentOption<VisionViewMode>(
                 value: VisionViewMode.board,
                 label: '卡片',
+              ),
+              SegmentOption<VisionViewMode>(
+                value: VisionViewMode.tree,
+                label: '树',
               ),
             ],
             onChanged: (VisionViewMode mode) =>
@@ -672,19 +739,25 @@ class _VisionMapPageState extends State<VisionMapPage>
     );
   }
 
-  Future<void> _createCapability(Vision vision) async {
+  Future<void> _createCapability(Vision vision, {Capability? parent}) async {
+    final bool isChild = parent != null;
     final List<String>? result = await showEditorDialog(
       context,
-      title: '添加能力',
-      fields: const <EditorField>[
-        EditorField(label: '能力名称', hint: '例如：产品设计与实现'),
-        EditorField(label: '目标水平', hint: '例如：能独立完成端到端产品'),
+      title: isChild ? '添加子科目' : '添加领域',
+      fields: <EditorField>[
+        EditorField(
+          label: '名称',
+          hint: isChild ? '例如：前端 / PCB / 数学' : '例如：软件工程 / 硬件工程',
+        ),
+        const EditorField(label: '目标水平', hint: '例如：能独立完成端到端交付'),
       ],
       confirmLabel: '创建',
     );
     if (result == null || !mounted) return;
     await context.read<CapabilityRepository>().create(
       visionId: vision.id,
+      parentId: parent?.id,
+      kind: isChild ? CapabilityKind.subject : CapabilityKind.domain,
       title: result[0],
       targetLevel: result.length > 1 ? result[1] : '',
     );
@@ -766,7 +839,12 @@ class _VisionMapPageState extends State<VisionMapPage>
       case MapNodeAction.delete:
         await _deleteCapability(capability, tasks);
       case MapNodeAction.addCapability:
-        break;
+        final Vision? vision = context
+            .read<VisionRepository>()
+            .byId(capability.visionId);
+        if (vision != null) {
+          await _createCapability(vision, parent: capability);
+        }
     }
   }
 
@@ -775,7 +853,7 @@ class _VisionMapPageState extends State<VisionMapPage>
       case MapNodeAction.edit:
         context.read<UiController>().openDetail(item.id);
       case MapNodeAction.addTask:
-        await _createSubTask(item);
+        await _addSiblingAction(item);
       case MapNodeAction.delete:
         await _deleteTask(item);
       default:
@@ -783,32 +861,13 @@ class _VisionMapPageState extends State<VisionMapPage>
     }
   }
 
-  int _taskDepth(ActionItem item) {
-    final ActionItemRepository repo = context.read<ActionItemRepository>();
-    int depth = 1;
-    String? parentId = item.parentId;
-    int guard = 0;
-    while (parentId != null && guard < 12) {
-      final ActionItem? parent = repo.byId(parentId);
-      if (parent == null) break;
-      depth++;
-      parentId = parent.parentId;
-      guard++;
-    }
-    return depth;
-  }
-
-  Future<void> _createSubTask(ActionItem parent) async {
-    if (_taskDepth(parent) >= 3) {
-      _toast('最多 3 级子任务');
-      return;
-    }
+  /// 行动不再嵌套：在同一个科目下新增一条同级行动。
+  Future<void> _addSiblingAction(ActionItem action) async {
     final TaskDraft? draft = await showTaskDialog(context);
     if (draft == null || !mounted) return;
     await context.read<ActionItemRepository>().create(
       title: draft.title,
-      capabilityId: parent.capabilityId,
-      parentId: parent.id,
+      capabilityId: action.capabilityId,
       estimatedMinutes: draft.minutes,
     );
   }
@@ -869,12 +928,49 @@ class _VisionMapPageState extends State<VisionMapPage>
     Capability capability,
     List<ActionItem> tasks,
   ) async {
-    final bool ok = await _confirm(
-      title: '删除这个能力？',
-      message: '其下的 ${tasks.length} 个任务及其排期、学习计划、成果与项目关联也会一并永久删除。',
+    final int childCount = context
+        .read<CapabilityRepository>()
+        .childrenOf(capability.id)
+        .length;
+    final String? mode = await showAppSheet<String>(
+      context,
+      builder: (BuildContext sheetContext) {
+        final AppPalette palette = sheetContext.palette;
+        return AppSheetContent(
+          title: '删除这个科目？',
+          heightFactor: null,
+          actions: <Widget>[
+            AppGhostButton(
+              label: '取消',
+              onPressed: () => Navigator.of(sheetContext).pop(),
+            ),
+            AppGhostButton(
+              label: '仅删本科目',
+              onPressed: () => Navigator.of(sheetContext).pop('promote'),
+            ),
+            AppGhostButton(
+              label: '连同子科目删除',
+              tone: palette.danger,
+              onPressed: () => Navigator.of(sheetContext).pop('cascade'),
+            ),
+          ],
+          child: Text(
+            '其下的 ${tasks.length} 个行动及其关联会一并永久删除。'
+            '${childCount == 0 ? '' : '选择「仅删本科目」时，$childCount 个子科目会提升到上一级；选择「连同子科目」时整棵子树一起删除。'}',
+            style: sheetContext.texts.bodyMedium?.copyWith(
+              color: palette.textSecondary,
+            ),
+          ),
+        );
+      },
     );
-    if (!ok || !mounted) return;
-    await context.read<DeletionService>().deleteCapability(capability.id);
+    if (mode == null || !mounted) return;
+    final DeletionService deletions = context.read<DeletionService>();
+    if (mode == 'cascade') {
+      await deletions.deleteCapabilityCascade(capability.id);
+    } else {
+      await deletions.deleteCapability(capability.id);
+    }
     if (!mounted) return;
     _toast('能力已删除');
   }

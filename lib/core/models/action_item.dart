@@ -86,6 +86,9 @@ class ActionItem extends SyncEntity {
   });
 
   final String? capabilityId;
+
+  /// 已冻结：行动不再嵌套成任务树，复杂过程交给 LearningPlan 的阶段/步骤。
+  /// 字段暂时保留以兼容旧数据与同步载荷，后续版本移除。
   final String? parentId;
 
   /// 可选：任务所属项目（综合实践载体）。

@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../app/shell/capability_picker.dart';
 import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_theme.dart';
 import '../../core/database/repositories.dart';
@@ -65,6 +66,7 @@ class _HabitRecipeDialogState extends State<_HabitRecipeDialog> {
   int _step = 0;
   late FrictionProfile _frictions;
   late String? _actionItemId;
+  String? _capabilityId;
   bool _saving = false;
   bool _advancing = false;
   bool _mapDragging = false;
@@ -92,6 +94,7 @@ class _HabitRecipeDialogState extends State<_HabitRecipeDialog> {
     _step = habit == null ? 0 : 1;
     _period = habit?.anchorPeriod ?? AnchorPeriod.anytime;
     _actionItemId = habit?.linkedActionItemId ?? widget.linkedActionItemId;
+    _capabilityId = habit?.linkedCapabilityId;
   }
 
   @override
@@ -143,6 +146,8 @@ class _HabitRecipeDialogState extends State<_HabitRecipeDialog> {
         frictions: frictions,
         linkedActionItemId: _actionItemId,
         clearLinkedActionItem: _actionItemId == null,
+        linkedCapabilityId: _capabilityId,
+        clearLinkedCapability: _capabilityId == null,
       );
     } else {
       target = await habits.create(
@@ -156,6 +161,7 @@ class _HabitRecipeDialogState extends State<_HabitRecipeDialog> {
         anchorPeriod: _period,
         frictions: frictions,
         linkedActionItemId: _actionItemId,
+        linkedCapabilityId: _capabilityId,
       );
     }
 
@@ -499,6 +505,51 @@ class _HabitRecipeDialogState extends State<_HabitRecipeDialog> {
                   ),
                 ],
               ),
+              const SizedBox(height: AppSpacing.sm),
+              _label(context, '服务能力（可选）'),
+              const SizedBox(height: 4),
+              InkWell(
+                onTap: _pickCapability,
+                borderRadius: BorderRadius.circular(10),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: AppSpacing.sm + 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: palette.surfaceMuted,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: palette.hairline),
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      Icon(
+                        Icons.school_outlined,
+                        size: 15,
+                        color: palette.textTertiary,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          _capabilityId == null
+                              ? '未关联能力'
+                              : context
+                                    .read<CapabilityRepository>()
+                                    .pathLabel(_capabilityId!),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.texts.bodyMedium,
+                        ),
+                      ),
+                      Icon(
+                        Icons.expand_more_rounded,
+                        size: 16,
+                        color: palette.textTertiary,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ],
             if (_step == 2) ...<Widget>[
               _label(context, '确认配方卡'),
@@ -557,6 +608,18 @@ class _HabitRecipeDialogState extends State<_HabitRecipeDialog> {
           ],
         ),
       ),
+    );
+  }
+
+  Future<void> _pickCapability() async {
+    final String? picked = await showCapabilityPicker(
+      context,
+      capabilities: context.read<CapabilityRepository>().all,
+      selectedId: _capabilityId,
+    );
+    if (picked == null || !mounted) return;
+    setState(
+      () => _capabilityId = picked == noneCapabilityValue ? null : picked,
     );
   }
 

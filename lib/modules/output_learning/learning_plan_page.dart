@@ -617,6 +617,12 @@ Future<LearningPlan?> openLearningPlanEditor(
             LearningPlan.create(
               title: title.text.trim().isEmpty ? '未命名学习计划' : title.text.trim(),
               taskId: boundTaskId,
+              capabilityId: boundTaskId == null
+                  ? null
+                  : context
+                        .read<ActionItemRepository>()
+                        .byId(boundTaskId!)
+                        ?.capabilityId,
               insightIdsJson: jsonEncode(insightIds.toList()),
               goal: goal.text.trim(),
               basics: basics.text.trim(),

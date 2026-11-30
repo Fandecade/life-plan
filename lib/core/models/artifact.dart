@@ -36,6 +36,7 @@ class Artifact extends SyncEntity {
     this.type = ArtifactType.explanation,
     this.capabilityId,
     this.actionItemId,
+    this.projectId,
     this.sessionId,
     this.url = '',
     this.note = '',
@@ -47,6 +48,7 @@ class Artifact extends SyncEntity {
   final ArtifactType type;
   final String? capabilityId;
   final String? actionItemId;
+  final String? projectId;
   final String? sessionId;
 
   /// 外部成果链接（GitHub / 文档 / 录音）。
@@ -58,6 +60,7 @@ class Artifact extends SyncEntity {
     ArtifactType type = ArtifactType.explanation,
     String? capabilityId,
     String? actionItemId,
+    String? projectId,
     String? sessionId,
     String url = '',
     String note = '',
@@ -71,6 +74,7 @@ class Artifact extends SyncEntity {
       type: type,
       capabilityId: capabilityId,
       actionItemId: actionItemId,
+      projectId: projectId,
       sessionId: sessionId,
       url: url.trim(),
       note: note,
@@ -83,7 +87,10 @@ class Artifact extends SyncEntity {
     String? capabilityId,
     bool clearCapability = false,
     String? actionItemId,
+    String? projectId,
+    bool clearProject = false,
     String? sessionId,
+    bool clearSession = false,
     String? url,
     String? note,
     DateTime? updatedAt,
@@ -101,7 +108,8 @@ class Artifact extends SyncEntity {
           ? null
           : (capabilityId ?? this.capabilityId),
       actionItemId: actionItemId ?? this.actionItemId,
-      sessionId: sessionId ?? this.sessionId,
+      projectId: clearProject ? null : (projectId ?? this.projectId),
+      sessionId: clearSession ? null : (sessionId ?? this.sessionId),
       url: url ?? this.url,
       note: note ?? this.note,
       deletedAt: clearDeletedAt ? null : (deletedAt ?? this.deletedAt),
@@ -116,6 +124,7 @@ class Artifact extends SyncEntity {
     'type': type.name,
     'capabilityId': capabilityId,
     'actionItemId': actionItemId,
+    'projectId': projectId,
     'sessionId': sessionId,
     'url': url,
     'note': note,
@@ -130,6 +139,7 @@ class Artifact extends SyncEntity {
       type: ArtifactType.fromName(json['type']),
       capabilityId: json['capabilityId'] as String?,
       actionItemId: json['actionItemId'] as String?,
+      projectId: json['projectId'] as String?,
       sessionId: json['sessionId'] as String?,
       url: json['url'] as String? ?? '',
       note: json['note'] as String? ?? '',

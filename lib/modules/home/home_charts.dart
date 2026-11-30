@@ -171,7 +171,7 @@ class CapabilityRing extends StatelessWidget {
     if (total == 0) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-        child: Text('近 30 天还没有完成记录。', style: context.texts.bodySmall),
+        child: Text('近 30 天还没有时间投入记录。', style: context.texts.bodySmall),
       );
     }
 
@@ -189,7 +189,7 @@ class CapabilityRing extends StatelessWidget {
                   _tones[i % _tones.length],
               ],
               trackColor: palette.surfaceMuted,
-              centerText: '$total',
+              centerText: '$total 分',
               centerColor: palette.textPrimary,
               labelColor: palette.textTertiary,
             ),

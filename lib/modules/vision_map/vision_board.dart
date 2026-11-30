@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_theme.dart';
 import '../../app/theme/ui_style.dart';
 import '../../core/models/models.dart';
-import '../../core/utils/progress_weight.dart';
+import '../../core/services/capability_mastery.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_chip.dart';
 import '../../core/widgets/state_views.dart';
@@ -62,7 +63,14 @@ class _VisionBoardViewState extends State<VisionBoardView> {
     return items;
   }
 
-  
+  Capability? _parentOf(Capability capability) {
+    final String? parentId = capability.parentId;
+    if (parentId == null) return null;
+    for (final Capability item in widget.capabilities) {
+      if (item.id == parentId) return item;
+    }
+    return null;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -81,7 +89,9 @@ class _VisionBoardViewState extends State<VisionBoardView> {
       0,
       (int sum, Capability item) => sum + item.achievedMilestones,
     );
-    final double progress = ProgressWeight.ratio(allTasks);
+    final double progress = context
+        .read<CapabilityMasteryService>()
+        .progressOfVision(widget.vision.id);
     final int doneTasks =
         allTasks.where((ActionItem item) => item.isCompleted).length;
 
@@ -359,8 +369,9 @@ class _VisionBoardViewState extends State<VisionBoardView> {
     Color accent,
     Capability capability,
   ) {
-    final List<ActionItem> tasks = _tasksOf(capability);
+
     final List<ActionItem> roots = _rootTasks(capability);
+    final Capability? parent = _parentOf(capability);
     final List<ActionItem> pending =
         roots.where((ActionItem item) => !item.isCompleted).toList();
     final List<ActionItem> completed =
@@ -370,7 +381,9 @@ class _VisionBoardViewState extends State<VisionBoardView> {
     final List<ActionItem> visible =
         showAll ? pending : pending.take(_previewTaskCount).toList();
     final int hiddenCount = pending.length - visible.length;
-    final double progress = ProgressWeight.ratio(tasks);
+    final CapabilityMasteryService masteryService =
+        context.read<CapabilityMasteryService>();
+    final double progress = masteryService.progressOf(capability);
     final int milestoneTotal = capability.milestones.length;
     final int milestoneDone = capability.achievedMilestones;
 
@@ -405,12 +418,17 @@ class _VisionBoardViewState extends State<VisionBoardView> {
                   ),
                 ),
               ),
+              if (capability.kind != CapabilityKind.subject)
+                Padding(
+                  padding: const EdgeInsets.only(left: 4),
+                  child: AppChip(label: capability.kind.label, dense: true),
+                ),
               _menuButton(
                 context,
                 items: <PopupMenuEntry<String>>[
                   _menuItem(context, 'edit', '编辑能力'),
                   _menuItem(context, 'milestones', '阶段成果'),
-                  _menuItem(context, 'addTask', '添加任务'),
+                  _menuItem(context, 'addTask', '添加行动'),
                   _menuItem(context, 'delete', '删除能力', danger: true),
                 ],
                 onSelected: (String value) {
@@ -451,6 +469,17 @@ class _VisionBoardViewState extends State<VisionBoardView> {
               ),
             ),
           ],
+          if (parent != null) ...<Widget>[
+            const SizedBox(height: 3),
+            Text(
+              '属于 ${parent.title}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.texts.labelSmall?.copyWith(
+                color: palette.textTertiary,
+              ),
+            ),
+          ],
           const SizedBox(height: AppSpacing.md + 2),
           Row(
             children: <Widget>[
@@ -477,6 +506,11 @@ class _VisionBoardViewState extends State<VisionBoardView> {
             runSpacing: 6,
             children: <Widget>[
               AppChip(label: '${roots.length} 个任务', dense: true),
+              AppChip(
+                label:
+                    '掌握 ${masteryService.effectiveMastery(capability)}/${capability.targetMastery}',
+                dense: true,
+              ),
               if (milestoneTotal > 0)
                 AppChip(
                   label: '阶段成果 $milestoneDone/$milestoneTotal',

@@ -180,6 +180,8 @@ class _HomePageState extends State<HomePage> {
         );
       case HomeCard.insight:
         return _InsightCard(size: size);
+      case HomeCard.projects:
+        return _ProjectCard(size: size);
     }
   }
 
@@ -1074,6 +1076,86 @@ class _CapabilityCard extends StatelessWidget {
       subtitle: '近 30 天完成任务的占比',
       padding: size.padding,
       child: CapabilityRing(shares: shares),
+    );
+  }
+}
+
+/// 项目进展：进行中的综合实践、阶段与任务完成情况。
+class _ProjectCard extends StatelessWidget {
+  const _ProjectCard({required this.size});
+
+  final HomeCardSize size;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette palette = context.palette;
+    final List<Project> projects = context
+        .watch<ProjectRepository>()
+        .all
+        .where((Project item) => item.status == ProjectStatus.active)
+        .take(2)
+        .toList(growable: false);
+    final List<ActionItem> actions = context.watch<ActionItemRepository>().all;
+    final List<Artifact> artifacts = context.watch<ArtifactRepository>().all;
+
+    return HomeChartCard(
+      title: '项目进展',
+      subtitle: '进行中的综合实践与阶段推进',
+      padding: size.padding,
+      child: projects.isEmpty
+          ? Text('还没有进行中的项目。', style: context.texts.bodySmall)
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                for (final Project project in projects)
+                  InkWell(
+                    onTap: () => context
+                        .read<UiController>()
+                        .setRoute(AppRoutes.projects),
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Row(
+                            children: <Widget>[
+                              Expanded(
+                                child: Text(
+                                  project.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: context.texts.labelMedium,
+                                ),
+                              ),
+                              Text(
+                                '阶段 ${project.doneStages}/${project.stages.length}',
+                                style: context.texts.labelSmall,
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          LinearProgressIndicator(
+                            value: project.stageProgress,
+                            minHeight: 3,
+                            backgroundColor: palette.surfaceMuted,
+                            color: palette.accent,
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            '任务 ${actions.where((ActionItem item) => item.projectId == project.id && item.isCompleted).length}/${actions.where((ActionItem item) => item.projectId == project.id).length}'
+                            ' · 成果 ${artifacts.where((Artifact item) => item.projectId == project.id).length}',
+                            style: context.texts.labelSmall?.copyWith(
+                              color: palette.textTertiary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
     );
   }
 }

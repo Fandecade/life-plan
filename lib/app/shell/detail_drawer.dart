@@ -7,6 +7,7 @@ import '../../core/database/repositories.dart';
 import '../../core/models/models.dart';
 import '../../core/plugin/app_module_descriptor.dart';
 import '../../core/plugin/module_registry.dart';
+import '../../core/services/deletion_service.dart';
 import '../../core/services/schedule_service.dart';
 import '../../core/state/ui_controller.dart';
 import '../../core/utils/date_utils.dart';
@@ -20,6 +21,7 @@ import '../../core/widgets/confirm_dialog.dart';
 import '../../core/widgets/state_views.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
+import 'capability_picker.dart';
 
 /// 通用行动单元详情抽屉：标题、状态、执行模式、时长、归属、排期与模块扩展槽位。
 class ActionItemDetailDrawer extends StatefulWidget {
@@ -414,45 +416,27 @@ class _ActionItemDetailDrawerState extends State<ActionItemDetailDrawer> {
     List<Capability> capabilities,
   ) {
     final AppPalette palette = context.palette;
-    Capability? current;
-    for (final Capability capability in capabilities) {
-      if (capability.id == item.capabilityId) {
-        current = capability;
-        break;
-      }
-    }
+    final String label = item.capabilityId == null
+        ? '未挂载（临时行动）'
+        : context.read<CapabilityRepository>().pathLabel(item.capabilityId!);
 
-    return PopupMenuButton<String>(
-      position: PopupMenuPosition.under,
-      color: palette.surface,
-      onSelected: (String value) {
-        final ActionItemRepository repo = context.read<ActionItemRepository>();
-        if (value == _noneCapability) {
-          repo.save(item.copyWith(clearCapability: true));
+    return InkWell(
+      onTap: () async {
+        final String? value = await showCapabilityPicker(
+          context,
+          capabilities: capabilities,
+          selectedId: item.capabilityId,
+        );
+        if (value == null || !context.mounted) return;
+        final ActionItemRepository repo =
+            context.read<ActionItemRepository>();
+        if (value == noneCapabilityValue) {
+          await repo.save(item.copyWith(clearCapability: true));
         } else {
-          repo.save(item.copyWith(capabilityId: value));
+          await repo.save(item.copyWith(capabilityId: value));
         }
       },
-      itemBuilder: (BuildContext menuContext) => <PopupMenuEntry<String>>[
-        PopupMenuItem<String>(
-          value: _noneCapability,
-          child: Text('不挂载（留在任务池）', style: menuContext.texts.bodyMedium),
-        ),
-        if (capabilities.isEmpty)
-          PopupMenuItem<String>(
-            enabled: false,
-            child: Text(
-              '还没有能力节点，可在人生规划中创建',
-              style: menuContext.texts.bodySmall,
-            ),
-          ),
-        ...capabilities.map(
-          (Capability capability) => PopupMenuItem<String>(
-            value: capability.id,
-            child: Text(capability.title, style: menuContext.texts.bodyMedium),
-          ),
-        ),
-      ],
+      borderRadius: BorderRadius.circular(10),
       child: Container(
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.md,
@@ -469,7 +453,7 @@ class _ActionItemDetailDrawerState extends State<ActionItemDetailDrawer> {
             const SizedBox(width: 6),
             Expanded(
               child: Text(
-                current?.title ?? '未挂载（任务池）',
+                label,
                 overflow: TextOverflow.ellipsis,
                 style: context.texts.bodyMedium,
               ),
@@ -740,7 +724,7 @@ class _ActionItemDetailDrawerState extends State<ActionItemDetailDrawer> {
             ),
           ],
           child: Text(
-            '删除采用软删除，数据仍保留在本地以便二期同步，但不会再出现在界面中。',
+            '会连带删除该行动的时间盒排期、学习会话与复习、成果、习惯绑定、倒计时与复盘行动项，操作不可恢复。',
             style: sheetContext.texts.bodyMedium?.copyWith(
               color: palette.textSecondary,
             ),
@@ -749,14 +733,7 @@ class _ActionItemDetailDrawerState extends State<ActionItemDetailDrawer> {
       },
     );
     if (confirmed != true || !mounted) return;
-    await context.read<ActionItemRepository>().softDelete(item.id);
-    final LearningPlanRepository plans = context
-        .read<LearningPlanRepository>();
-    for (final LearningPlan plan in plans.all.toList(growable: false)) {
-      if (plan.taskId == item.id) {
-        await plans.put(plan.copyWith(clearTaskId: true));
-      }
-    }
+    await context.read<DeletionService>().deleteTask(item.id);
     if (!mounted) return;
     context.read<UiController>().closeDetail();
   }
@@ -780,7 +757,6 @@ class _ActionItemDetailDrawerState extends State<ActionItemDetailDrawer> {
     );
   }
 
-  static const String _noneCapability = '__none__';
 
   Color _statusColor(ActionItemStatus status, AppPalette palette) {
     switch (status) {

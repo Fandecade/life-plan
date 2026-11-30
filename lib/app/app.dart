@@ -8,6 +8,7 @@ import '../core/ai/ai_settings_controller.dart';
 import '../core/database/repositories.dart';
 import '../core/plugin/module_registry.dart';
 import '../core/services/dashboard_service.dart';
+import '../core/services/capability_mastery.dart';
 import '../core/services/deletion_service.dart';
 import '../core/services/habit_service.dart';
 import '../core/services/notification_service.dart';
@@ -114,6 +115,7 @@ class LifePlannerApp extends StatelessWidget {
         Provider<HabitService>.value(value: bootstrap.habitService),
         Provider<DeletionService>.value(value: bootstrap.deletions),
         Provider<ReviewService>.value(value: bootstrap.reviewService),
+        Provider<CapabilityMasteryService>.value(value: bootstrap.mastery),
         Provider<ScheduleService>.value(value: bootstrap.schedules),
         Provider<RoutineService>.value(value: bootstrap.routines),
         ChangeNotifierProvider<UiController>(create: (_) => UiController()),

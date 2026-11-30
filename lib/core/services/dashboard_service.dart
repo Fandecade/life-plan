@@ -304,7 +304,7 @@ List<DailyPoint> recentDaily(
     return result;
   }
 
-  /// 近 N 天完成任务按能力聚合，取前 5 名，其余合并为「其他」。
+  /// 近 N 天按时间块投入分钟聚合到能力，取前 5 名，其余合并为「其他」。
   List<CapabilityShare> capabilityShares({
     int days = 30,
     DateTime? now,
@@ -312,15 +312,17 @@ List<DailyPoint> recentDaily(
     final DateTime current = now ?? DateTime.now();
     final DateTime from =
         AppDate.startOfDay(current).subtract(Duration(days: days - 1));
-    final Map<String, int> counts = <String, int>{};
-    for (final ActionItem item in actions.all) {
-      final DateTime? at = item.completedAt;
-      if (at == null || at.isBefore(from) || at.isAfter(current)) continue;
-      final String id = item.capabilityId ?? '';
-      counts[id] = (counts[id] ?? 0) + 1;
+    final Map<String, int> minutes = <String, int>{};
+    for (final TimeBlock block in blocks.all) {
+      final DateTime at = block.startAt;
+      if (at.isBefore(from) || at.isAfter(current)) continue;
+      final String id = block.actionItemId == null
+          ? ''
+          : (actions.byId(block.actionItemId!)?.capabilityId ?? '');
+      minutes[id] = (minutes[id] ?? 0) + block.plannedMinutes;
     }
     final List<CapabilityShare> shares = <CapabilityShare>[];
-    for (final MapEntry<String, int> entry in counts.entries) {
+    for (final MapEntry<String, int> entry in minutes.entries) {
       final Capability? capability =
           entry.key.isEmpty ? null : capabilities.byId(entry.key);
       shares.add(

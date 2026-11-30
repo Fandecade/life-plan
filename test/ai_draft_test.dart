@@ -35,6 +35,9 @@ void main() {
         habits: bootstrap.foggHabits,
         reviewLogs: bootstrap.reviewLogs,
         insights: bootstrap.insights,
+        learningPlans: bootstrap.learningPlans,
+        artifacts: bootstrap.artifacts,
+        learningReviews: bootstrap.learningReviews,
       ),
       actions: bootstrap.actions,
       visions: bootstrap.visions,
@@ -42,6 +45,10 @@ void main() {
       projects: bootstrap.projects,
       habits: bootstrap.foggHabits,
       reviewLogs: bootstrap.reviewLogs,
+      timeBlocks: bootstrap.timeBlocks,
+      artifacts: bootstrap.artifacts,
+      learningPlans: bootstrap.learningPlans,
+      learningReviews: bootstrap.learningReviews,
     );
 
     final Map<String, dynamic> output = await tools.execute(
@@ -72,7 +79,10 @@ void main() {
       artifacts: bootstrap.artifacts,
       insights: bootstrap.insights,
       habits: bootstrap.foggHabits,
+      habitLogs: bootstrap.habitLogs,
       reviewLogs: bootstrap.reviewLogs,
+      learningReviews: bootstrap.learningReviews,
+      deletions: bootstrap.deletions,
     );
     final List<AiDraft> drafts = <AiDraft>[
       const AiDraft(
@@ -229,7 +239,10 @@ void main() {
       artifacts: bootstrap.artifacts,
       insights: bootstrap.insights,
       habits: bootstrap.foggHabits,
+      habitLogs: bootstrap.habitLogs,
       reviewLogs: bootstrap.reviewLogs,
+      learningReviews: bootstrap.learningReviews,
+      deletions: bootstrap.deletions,
     );
     final AiApplyResult base = await applier.apply(<AiDraft>[
       const AiDraft(
@@ -379,7 +392,10 @@ void main() {
       artifacts: bootstrap.artifacts,
       insights: bootstrap.insights,
       habits: bootstrap.foggHabits,
+      habitLogs: bootstrap.habitLogs,
       reviewLogs: bootstrap.reviewLogs,
+      learningReviews: bootstrap.learningReviews,
+      deletions: bootstrap.deletions,
     );
     final AiApplyResult result = await applier.apply(<AiDraft>[
       const AiDraft(
@@ -431,7 +447,10 @@ void main() {
       artifacts: bootstrap.artifacts,
       insights: bootstrap.insights,
       habits: bootstrap.foggHabits,
+      habitLogs: bootstrap.habitLogs,
       reviewLogs: bootstrap.reviewLogs,
+      learningReviews: bootstrap.learningReviews,
+      deletions: bootstrap.deletions,
     );
 
     final AiDraftApplier base = build();
@@ -535,7 +554,10 @@ void main() {
       artifacts: bootstrap.artifacts,
       insights: bootstrap.insights,
       habits: bootstrap.foggHabits,
+      habitLogs: bootstrap.habitLogs,
       reviewLogs: bootstrap.reviewLogs,
+      learningReviews: bootstrap.learningReviews,
+      deletions: bootstrap.deletions,
     );
 
     final AiApplyResult result = await applier.apply(<AiDraft>[

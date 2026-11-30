@@ -65,6 +65,7 @@ class _ArtifactDialogState extends State<_ArtifactDialog> {
   late final TextEditingController _note;
   late ArtifactType _type;
   String? _capabilityId;
+  String? _projectId;
   bool _saving = false;
 
   @override
@@ -75,6 +76,7 @@ class _ArtifactDialogState extends State<_ArtifactDialog> {
     _note = TextEditingController();
     _type = _defaultTypeFor(widget.scenario);
     _capabilityId = widget.task.capabilityId;
+    _projectId = widget.task.projectId;
   }
 
   @override
@@ -95,6 +97,7 @@ class _ArtifactDialogState extends State<_ArtifactDialog> {
       type: _type,
       capabilityId: _capabilityId,
       actionItemId: widget.task.id,
+      projectId: _projectId,
       sessionId: widget.session.id,
       url: _url.text,
       note: _note.text,
@@ -109,6 +112,7 @@ class _ArtifactDialogState extends State<_ArtifactDialog> {
     final List<Capability> capabilities = context
         .watch<CapabilityRepository>()
         .all;
+    final List<Project> projects = context.watch<ProjectRepository>().all;
 
     return AppSheetContent(
       title: '记为能力成果',
@@ -175,6 +179,30 @@ class _ArtifactDialogState extends State<_ArtifactDialog> {
                   filled: _capabilityId == capability.id,
                   color: palette.accent,
                   onTap: () => setState(() => _capabilityId = capability.id),
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text('关联项目（可选）', style: context.texts.labelSmall),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: <Widget>[
+              AppChip(
+                label: '不关联',
+                dense: true,
+                filled: _projectId == null,
+                color: palette.textSecondary,
+                onTap: () => setState(() => _projectId = null),
+              ),
+              for (final Project project in projects)
+                AppChip(
+                  label: project.title,
+                  dense: true,
+                  filled: _projectId == project.id,
+                  color: palette.accent,
+                  onTap: () => setState(() => _projectId = project.id),
                 ),
             ],
           ),

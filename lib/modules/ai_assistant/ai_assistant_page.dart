@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:provider/provider.dart';
 
+import '../../app/router/module_routes.dart';
 import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_theme.dart';
 import '../../core/ai/ai_assistant_service.dart';
 import '../../core/ai/ai_models.dart';
 import '../../core/ai/ai_settings_controller.dart';
+import '../../core/state/ui_controller.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_sheet.dart';
 import '../../core/widgets/app_card.dart';
@@ -413,6 +415,7 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
   }
 
   Future<void> _applyDrafts(AiAssistantService service) async {
+    final List<AiDraft> drafts = service.drafts;
     final AiApplyResult result = await service.applyDrafts();
     if (!mounted) return;
     final String message = result.ok
@@ -425,6 +428,58 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
         duration: const Duration(seconds: 4),
       ),
     );
+    if (!result.ok || drafts.isEmpty) return;
+    final String? route = _routeForDrafts(drafts);
+    if (route == null) return;
+    final UiController ui = context.read<UiController>();
+    ui.setRoute(route);
+    ui.closeAi();
+  }
+
+  /// 执行后跳到最相关的模块，避免用户确认完不知道结果落在哪里。
+  String? _routeForDrafts(List<AiDraft> drafts) {
+    for (final AiDraft draft in drafts) {
+      switch (draft.tool) {
+        case 'create_vision':
+        case 'create_capability':
+        case 'add_milestone':
+        case 'update_vision':
+        case 'update_capability':
+        case 'delete_entity':
+          return AppRoutes.visionMap;
+        case 'create_project':
+        case 'add_project_stage':
+        case 'update_project':
+          return AppRoutes.projects;
+        case 'schedule_task':
+        case 'cancel_schedule':
+        case 'create_time_block':
+        case 'create_weekly_routine':
+          return AppRoutes.timeBox;
+        case 'create_task':
+        case 'update_task_fields':
+          return AppRoutes.home;
+        case 'create_habit_recipe':
+        case 'update_habit_recipe':
+        case 'habit_checkin':
+          return AppRoutes.foggHabit;
+        case 'plan_learning':
+        case 'create_learning':
+        case 'create_learning_plan':
+        case 'start_learning_session':
+        case 'complete_review':
+          return AppRoutes.outputLearning;
+        case 'propose_review_adjustments':
+        case 'add_insight':
+          return AppRoutes.review;
+        case 'create_countdown':
+        case 'create_artifact':
+          return AppRoutes.home;
+        default:
+          return null;
+      }
+    }
+    return null;
   }
 
   Future<void> _undo(AiAssistantService service) async {

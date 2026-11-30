@@ -48,6 +48,7 @@ class ChangeIn(BaseModel):
 
 class PushIn(BaseModel):
     device_id: Optional[str] = None
+    schema_version: int = 1
     changes: List[ChangeIn] = Field(default_factory=list)
 
 

@@ -53,7 +53,10 @@ void main() {
     );
     await bootstrap.timeBlocks.setCompleted(block.id, true);
 
-    final Capability capability = bootstrap.capabilities.all.first;
+    final Vision vision = bootstrap.visions.all.first;
+    final Capability capability = bootstrap.capabilities
+        .rootsOf(vision.id)
+        .first;
     detailTask = await bootstrap.actions.create(
       title: '详情排期任务',
       capabilityId: capability.id,

@@ -66,6 +66,8 @@ void main() {
     );
     await tester.pump();
 
+    await tester.ensureVisible(find.text('下一步'));
+    await tester.pump();
     await tester.tap(find.text('下一步'));
     await tester.pump();
 

@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 /// 界面风格：新版玻璃质感与新版无玻璃（简洁）。
 enum AppUiStyle { refresh, flat }
 
-/// 人生规划模块的视图样式：图谱画布与卡片故事流。
-enum VisionViewMode { map, board }
+/// 人生规划模块的视图样式：图谱画布、卡片故事流与能力树。
+enum VisionViewMode { map, board, tree }
 
 /// 新版可切换的主题色。strong 用于渐变深端，soft 用于光斑与浅底。
 enum AppAccentTheme {

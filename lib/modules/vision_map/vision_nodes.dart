@@ -364,10 +364,12 @@ class CapabilityNodeCard extends StatelessWidget {
                   _NodeMenu(
                     actions: <MapNodeAction>[
                       MapNodeAction.edit,
+                      MapNodeAction.addCapability,
                       MapNodeAction.addTask,
                       MapNodeAction.milestones,
                       MapNodeAction.delete,
                     ],
+                    addCapabilityLabel: '添加子科目',
                     deleteLabel: '删除能力',
                     onAction: onAction,
                   ),
@@ -418,7 +420,6 @@ class TaskNodeCard extends StatelessWidget {
     required this.onCommitTitle,
     required this.onCancelEdit,
     required this.onAction,
-    this.canAddChild = true,
   });
 
   final ActionItem item;
@@ -436,7 +437,6 @@ class TaskNodeCard extends StatelessWidget {
   final ValueChanged<String> onCommitTitle;
   final VoidCallback onCancelEdit;
   final ValueChanged<MapNodeAction> onAction;
-  final bool canAddChild;
 
   @override
   Widget build(BuildContext context) {
@@ -565,10 +565,8 @@ class TaskNodeCard extends StatelessWidget {
               _NodeMenu(
                 actions: <MapNodeAction>[
                   MapNodeAction.edit,
-                  if (canAddChild) MapNodeAction.addTask,
                   MapNodeAction.delete,
                 ],
-                addTaskLabel: '添加子任务',
                 deleteLabel: '删除任务',
                 onAction: onAction,
               ),
@@ -596,13 +594,13 @@ class _NodeMenu extends StatelessWidget {
     required this.actions,
     required this.onAction,
     this.deleteLabel = '删除',
-    this.addTaskLabel = '添加任务',
+    this.addCapabilityLabel = '添加能力',
   });
 
   final List<MapNodeAction> actions;
   final ValueChanged<MapNodeAction> onAction;
   final String deleteLabel;
-  final String addTaskLabel;
+  final String addCapabilityLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -665,9 +663,9 @@ class _NodeMenu extends StatelessWidget {
       case MapNodeAction.edit:
         return '重命名';
       case MapNodeAction.addCapability:
-        return '添加能力';
+        return addCapabilityLabel;
       case MapNodeAction.addTask:
-        return addTaskLabel;
+        return '添加行动';
       case MapNodeAction.milestones:
         return '阶段成果';
       case MapNodeAction.toggleCollapse:

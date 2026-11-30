@@ -6,6 +6,7 @@ import '../../app/theme/app_theme.dart';
 import '../../core/database/repositories.dart';
 import '../../core/models/models.dart';
 import '../../core/state/ui_controller.dart';
+import '../../core/services/deletion_service.dart';
 import '../../core/services/schedule_picker.dart';
 import '../../core/services/schedule_service.dart';
 import '../../core/utils/date_utils.dart';
@@ -633,9 +634,10 @@ class _OutputLearningPageState extends State<OutputLearningPage> {
     );
     final LearningSessionRepository sessions = context
         .read<LearningSessionRepository>();
+    final DeletionService deletions = context.read<DeletionService>();
     for (final LearningSession item in sessions.all) {
       if (item.planId != plan.id) continue;
-      await sessions.softDelete(item.id);
+      await deletions.deleteSession(item.id);
     }
     if (!mounted) return;
     _toast('已重置，可重新开始学习');
@@ -787,7 +789,7 @@ class _OutputLearningPageState extends State<OutputLearningPage> {
     );
     if (confirmed != true || !mounted) return;
 
-    await context.read<LearningSessionRepository>().softDelete(session.id);
+    await context.read<DeletionService>().deleteSession(session.id);
     if (!mounted) return;
 
     _toast('已取消本次学习，任务回到待学');
@@ -813,30 +815,15 @@ class _OutputLearningPageState extends State<OutputLearningPage> {
   }
 
   Future<void> _deleteSession(LearningSession session) async {
-    await context.read<LearningSessionRepository>().softDelete(session.id);
+    await context.read<DeletionService>().deleteSession(session.id);
     if (!mounted) return;
     _toast('已删除该条输出记录，学习状态不变');
   }
 
   /// 清空该任务的学习状态：会话、复习队列与复习时间块一并清理，任务回到进行中。
   Future<void> _restartLearning(ActionItem task) async {
-    final LearningSessionRepository sessions = context
-        .read<LearningSessionRepository>();
-    final LearningReviewRepository reviews = context
-        .read<LearningReviewRepository>();
-    final TimeBlockRepository blocks = context.read<TimeBlockRepository>();
     final ActionItemRepository actions = context.read<ActionItemRepository>();
-
-    for (final LearningSession item in sessions.forActionItem(task.id)) {
-      await sessions.softDelete(item.id);
-    }
-    for (final LearningReview review in reviews.forActionItem(task.id)) {
-      final TimeBlock? block = blocks.forReview(review.id);
-      if (block != null) {
-        await blocks.softDelete(block.id);
-      }
-      await reviews.softDelete(review.id);
-    }
+    await context.read<DeletionService>().resetLearningForTask(task.id);
     await actions.setStatus(task.id, ActionItemStatus.inProgress);
     if (!mounted) return;
     setState(() => _filter = LearningFilter.plans);

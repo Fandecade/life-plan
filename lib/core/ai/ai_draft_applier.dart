@@ -5,8 +5,10 @@ import 'package:uuid/uuid.dart';
 
 import '../database/repositories.dart';
 import '../models/models.dart';
+import '../services/deletion_service.dart';
 import '../services/review_service.dart';
 import '../services/schedule_service.dart';
+import '../utils/date_utils.dart';
 import 'ai_models.dart';
 
 /// 执行模型草稿：按愿景 → 能力 → 阶段成果 → 项目 → 任务 → 排期顺序落库，
@@ -20,13 +22,16 @@ class AiDraftApplier {
     required this.routines,
     required this.schedules,
     required this.habits,
+    required this.habitLogs,
     required this.reviewLogs,
     required this.learningSessions,
+    required this.learningReviews,
     required this.learningPlans,
     required this.blocks,
     required this.countdowns,
     required this.artifacts,
     required this.insights,
+    required this.deletions,
     Box<dynamic>? undoBox,
   }) : _undoBox = undoBox {
     _restoreUndo();
@@ -39,13 +44,16 @@ class AiDraftApplier {
   final WeeklyRoutineRepository routines;
   final ScheduleService schedules;
   final FoggHabitRepository habits;
+  final HabitLogRepository habitLogs;
   final ReviewLogRepository reviewLogs;
   final LearningSessionRepository learningSessions;
+  final LearningReviewRepository learningReviews;
   final LearningPlanRepository learningPlans;
   final TimeBlockRepository blocks;
   final CountdownRepository countdowns;
   final ArtifactRepository artifacts;
   final InsightRepository insights;
+  final DeletionService deletions;
   final Box<dynamic>? _undoBox;
 
   final List<_UndoOp> _undo = <_UndoOp>[];
@@ -79,17 +87,37 @@ class AiDraftApplier {
           case 'create_capability':
             final String title = _text(draft.args['title']);
             if (title.isEmpty) throw const _DraftError('能力标题为空');
+            final String parentPath = _text(draft.args['parentPath']);
+            final String? parentId = parentPath.isEmpty
+                ? null
+                : _findCapabilityByPath(parentPath);
+            if (parentPath.isNotEmpty && parentId == null) {
+              throw const _DraftError('找不到父能力路径');
+            }
             final String visionTitle = _text(draft.args['visionTitle']);
-            final String? visionId =
-                visionIds[_key(visionTitle)] ?? _findVision(visionTitle);
+            final String? visionId = parentId == null
+                ? (visionIds[_key(visionTitle)] ?? _findVision(visionTitle))
+                : capabilities.byId(parentId)?.visionId;
             if (visionId == null) throw const _DraftError('找不到要挂载的愿景');
-            final Capability capability = Capability.create(
+            final String kindName = _text(draft.args['kind']);
+            final CapabilityKind kind = kindName.isEmpty
+                ? (parentId == null
+                      ? CapabilityKind.domain
+                      : CapabilityKind.subject)
+                : CapabilityKind.fromName(kindName);
+            final Capability capability = await capabilities.create(
               visionId: visionId,
+              parentId: parentId,
+              kind: kind,
               title: title,
               targetLevel: _text(draft.args['targetLevel']),
             );
-            await capabilities.save(capability);
             capabilityIds[_key(title)] = capability.id;
+            if (parentId != null) {
+              capabilityIds[_key(
+                '${capabilities.pathLabel(parentId)}/$title',
+              )] = capability.id;
+            }
             _undo.add(_UndoOp(_UndoKind.capability, capability.id));
             created++;
           case 'add_milestone':
@@ -441,6 +469,7 @@ class AiDraftApplier {
             final LearningPlan plan = LearningPlan.create(
               title: title,
               taskId: task?.id,
+              capabilityId: task?.capabilityId,
               status: steps.isEmpty
                   ? LearningPlanStatus.draft
                   : LearningPlanStatus.confirmed,
@@ -479,6 +508,7 @@ class AiDraftApplier {
             final LearningPlan plan = LearningPlan.create(
               title: title,
               taskId: task?.id,
+              capabilityId: task?.capabilityId,
               goal: _text(draft.args['goal']),
               basics: _text(draft.args['basics']),
               timeBudgetMinutes: _minutes(draft.args['timeBudgetMinutes']),
@@ -594,11 +624,21 @@ class AiDraftApplier {
             final ActionItem? artifactTask = artifactTaskTitle.isEmpty
                 ? null
                 : _findTaskEntity(artifactTaskTitle);
+            final String artifactProjectTitle = _text(
+              draft.args['projectTitle'],
+            );
+            final Project? artifactProject = artifactProjectTitle.isEmpty
+                ? null
+                : _findProjectEntity(artifactProjectTitle);
+            if (artifactProjectTitle.isNotEmpty && artifactProject == null) {
+              throw const _DraftError('找不到对应项目');
+            }
             final Artifact artifact = await artifacts.create(
               title: artifactTitle,
               type: _artifactTypeOf(_text(draft.args['type'])),
               capabilityId: artifactCapabilityId,
               actionItemId: artifactTask?.id,
+              projectId: artifactProject?.id,
               url: _text(draft.args['url']),
               note: _text(draft.args['note']),
             );
@@ -639,6 +679,110 @@ class AiDraftApplier {
                 extra: originalHabit,
               ),
             );
+            created++;
+          case 'habit_checkin':
+            final String habitTitle = _text(draft.args['habitTitle']);
+            final FoggHabit? habit = _findHabitEntity(habitTitle);
+            if (habit == null) throw const _DraftError('找不到该微习惯');
+            final String dateKey = _text(draft.args['date']).isEmpty
+                ? AppDate.dateKey(DateTime.now())
+                : _text(draft.args['date']);
+            await habitLogs.logDay(
+              habit.id,
+              dateKey,
+              isExtra: _flag(draft.args['isExtra']),
+            );
+            created++;
+          case 'update_task_status':
+            final ActionItem? statusTask = _findTaskEntity(
+              _text(draft.args['taskTitle']),
+            );
+            if (statusTask == null) throw const _DraftError('找不到该任务');
+            final String statusName = _text(draft.args['status']);
+            final ActionItemStatus status = ActionItemStatus.values.firstWhere(
+              (ActionItemStatus item) => item.name == statusName,
+              orElse: () => ActionItemStatus.inbox,
+            );
+            await actions.setStatus(statusTask.id, status);
+            created++;
+          case 'start_learning_session':
+            final String taskTitle = _text(draft.args['taskTitle']);
+            final ActionItem? learningTask = taskTitle.isEmpty
+                ? null
+                : _findTaskEntity(taskTitle);
+            if (taskTitle.isNotEmpty && learningTask == null) {
+              throw const _DraftError('找不到要学习的任务');
+            }
+            final String planTitle = _text(draft.args['planTitle']);
+            final LearningPlan? learningPlan = planTitle.isEmpty
+                ? null
+                : _findPlanEntity(planTitle);
+            if (planTitle.isNotEmpty && learningPlan == null) {
+              throw const _DraftError('找不到该学习计划');
+            }
+            final String sessionTitle = _text(draft.args['title']);
+            final LearningSession session = LearningSession.create(
+              actionItemId: learningTask?.id ??
+                  'plan-${learningPlan?.id ?? DateTime.now().millisecondsSinceEpoch}',
+              title: sessionTitle.isNotEmpty
+                  ? sessionTitle
+                  : (learningTask?.title ?? learningPlan?.title ?? 'AI 学习会话'),
+            ).copyWith(planId: learningPlan?.id ?? '');
+            await learningSessions.put(session);
+            if (learningTask != null) {
+              await actions.setStatus(
+                learningTask.id,
+                ActionItemStatus.inProgress,
+              );
+            }
+            created++;
+          case 'complete_review':
+            final ActionItem? reviewTask = _findTaskEntity(
+              _text(draft.args['taskTitle']),
+            );
+            if (reviewTask == null) throw const _DraftError('找不到对应任务');
+            final List<LearningReview> pending = learningReviews
+                .forActionItem(reviewTask.id)
+                .where((LearningReview review) => !review.isDone)
+                .toList(growable: false)
+              ..sort(
+                (LearningReview a, LearningReview b) =>
+                    a.dueDate.compareTo(b.dueDate),
+              );
+            if (pending.isEmpty) throw const _DraftError('该任务没有待复习节点');
+            final ReviewOutcome outcome =
+                _text(draft.args['outcome']) == 'forgotten'
+                ? ReviewOutcome.forgotten
+                : ReviewOutcome.smooth;
+            await learningReviews.completeReview(pending.first, outcome);
+            created++;
+          case 'delete_entity':
+            final String kind = _text(draft.args['kind']);
+            final String title = _text(draft.args['title']);
+            switch (kind) {
+              case 'task':
+                final ActionItem? entity = _findTaskEntity(title);
+                if (entity == null) throw const _DraftError('找不到该任务');
+                await deletions.deleteTask(entity.id);
+              case 'capability':
+                final String? entityId = _findCapability(title);
+                if (entityId == null) throw const _DraftError('找不到该能力');
+                await deletions.deleteCapability(entityId);
+              case 'project':
+                final Project? entity = _findProjectEntity(title);
+                if (entity == null) throw const _DraftError('找不到该项目');
+                await deletions.deleteProject(entity.id);
+              case 'habit':
+                final FoggHabit? entity = _findHabitEntity(title);
+                if (entity == null) throw const _DraftError('找不到该微习惯');
+                await deletions.deleteHabit(entity.id);
+              case 'plan':
+                final LearningPlan? entity = _findPlanEntity(title);
+                if (entity == null) throw const _DraftError('找不到该学习计划');
+                await deletions.deletePlan(entity.id);
+              default:
+                throw const _DraftError('不支持的删除类型');
+            }
             created++;
           default:
             errors.add('未知草稿类型：${draft.tool}');
@@ -941,12 +1085,40 @@ class AiDraftApplier {
     return null;
   }
 
-  String? _findCapability(String title) {
-    if (title.isEmpty) return null;
+  String? _findCapability(String titleOrPath) {
+    if (titleOrPath.isEmpty) return null;
+    final String? byPath = _findCapabilityByPath(titleOrPath);
+    if (byPath != null) return byPath;
     for (final Capability capability in capabilities.all) {
-      if (_key(capability.title) == _key(title)) return capability.id;
+      if (_key(capability.title) == _key(titleOrPath)) return capability.id;
     }
     return null;
+  }
+
+  /// 按「软件工程/前端/React」这样的路径逐级定位，避免同名节点歧义。
+  String? _findCapabilityByPath(String path) {
+    final List<String> parts = path
+        .split('/')
+        .map((String item) => item.trim())
+        .where((String item) => item.isNotEmpty)
+        .toList(growable: false);
+    if (parts.length < 2) return null;
+    List<Capability> level = capabilities.all
+        .where((Capability item) => item.parentId == null)
+        .toList(growable: false);
+    Capability? current;
+    for (final String part in parts) {
+      current = null;
+      for (final Capability item in level) {
+        if (_key(item.title) == _key(part)) {
+          current = item;
+          break;
+        }
+      }
+      if (current == null) return null;
+      level = capabilities.childrenOf(current.id);
+    }
+    return current?.id;
   }
 
   String? _findProject(String title) {

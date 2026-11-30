@@ -9,6 +9,7 @@ import '../../app/theme/app_theme.dart';
 import '../../core/database/repositories.dart';
 import '../../core/models/models.dart';
 import '../../core/services/deletion_service.dart';
+import '../../core/state/ui_controller.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/app_chip.dart';
@@ -28,6 +29,7 @@ class ProjectPage extends StatefulWidget {
 
 class _ProjectPageState extends State<ProjectPage> {
   ProjectStatus? _filter;
+  String? _expandedId;
 
   @override
   Widget build(BuildContext context) {
@@ -138,16 +140,24 @@ class _ProjectPageState extends State<ProjectPage> {
       for (final Capability capability in capabilities)
         if (project.capabilityIds.contains(capability.id)) capability,
     ];
-    final int taskCount = context
+    final List<ActionItem> linkedTasks = context
         .watch<ActionItemRepository>()
         .all
         .where((ActionItem item) => item.projectId == project.id)
-        .length;
+        .toList(growable: false);
+    final List<Artifact> linkedArtifacts = context
+        .watch<ArtifactRepository>()
+        .all
+        .where((Artifact item) => item.projectId == project.id)
+        .toList(growable: false);
+    final int taskCount = linkedTasks.length;
 
     return AppCard(
       margin: const EdgeInsets.only(bottom: AppSpacing.sm),
       padding: const EdgeInsets.all(AppSpacing.md),
-      onTap: () => _openEditor(context, project),
+      onTap: () => setState(
+        () => _expandedId = _expandedId == project.id ? null : project.id,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -172,6 +182,16 @@ class _ProjectPageState extends State<ProjectPage> {
                 '阶段 ${project.doneStages}/${project.stages.length}',
                 style: context.texts.labelSmall,
               ),
+              IconButton(
+                tooltip: '编辑项目',
+                visualDensity: VisualDensity.compact,
+                onPressed: () => _openEditor(context, project),
+                icon: Icon(
+                  Icons.edit_outlined,
+                  size: 16,
+                  color: palette.textTertiary,
+                ),
+              ),
             ],
           ),
           if (project.goal.isNotEmpty) ...<Widget>[
@@ -193,6 +213,9 @@ class _ProjectPageState extends State<ProjectPage> {
                   label: capability.title,
                   dense: true,
                   color: palette.accent,
+                  onTap: () => context
+                      .read<UiController>()
+                      .openCapability(capability.id),
                 ),
               if (taskCount > 0)
                 AppChip(
@@ -206,6 +229,105 @@ class _ProjectPageState extends State<ProjectPage> {
           ),
           const SizedBox(height: AppSpacing.sm),
           ProgressHairline(value: project.stageProgress, color: palette.accent),
+          if (_expandedId == project.id) ...<Widget>[
+            const SizedBox(height: AppSpacing.md),
+            Divider(height: 1, color: palette.hairline),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              '关联任务 ${linkedTasks.length}',
+              style: context.texts.labelMedium,
+            ),
+            if (linkedTasks.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  '还没有任务。可在行动详情里把「所属项目」设为这个项目。',
+                  style: context.texts.bodySmall,
+                ),
+              )
+            else
+              for (final ActionItem task in linkedTasks.take(8))
+                InkWell(
+                  onTap: () =>
+                      context.read<UiController>().openDetail(task.id),
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 5),
+                    child: Row(
+                      children: <Widget>[
+                        Icon(
+                          task.isCompleted
+                              ? Icons.check_circle_rounded
+                              : Icons.radio_button_unchecked_rounded,
+                          size: 15,
+                          color: task.isCompleted
+                              ? palette.success
+                              : palette.textTertiary,
+                        ),
+                        const SizedBox(width: 7),
+                        Expanded(
+                          child: Text(
+                            task.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.texts.bodyMedium?.copyWith(
+                              color: task.isCompleted
+                                  ? palette.textTertiary
+                                  : null,
+                              decoration: task.isCompleted
+                                  ? TextDecoration.lineThrough
+                                  : null,
+                            ),
+                          ),
+                        ),
+                        AppChip(label: task.status.label, dense: true),
+                      ],
+                    ),
+                  ),
+                ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              '项目成果 ${linkedArtifacts.length}',
+              style: context.texts.labelMedium,
+            ),
+            if (linkedArtifacts.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  '从学习成果里选择这个项目，就会聚合到这里。',
+                  style: context.texts.bodySmall,
+                ),
+              )
+            else
+              for (final Artifact artifact in linkedArtifacts.take(8))
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    children: <Widget>[
+                      AppChip(
+                        label: artifact.type.label,
+                        dense: true,
+                        color: palette.success,
+                      ),
+                      const SizedBox(width: 7),
+                      Expanded(
+                        child: Text(
+                          artifact.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.texts.bodyMedium,
+                        ),
+                      ),
+                      if (artifact.url.isNotEmpty)
+                        Icon(
+                          Icons.link_rounded,
+                          size: 14,
+                          color: palette.textTertiary,
+                        ),
+                    ],
+                  ),
+                ),
+          ],
         ],
       ),
     );

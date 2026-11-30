@@ -50,13 +50,13 @@ def main() -> None:
         "updated_at": "2026-11-29T10:00:00Z",
     }
     status, body = call(
-        "POST", "/sync/push", {"device_id": device_id, "changes": [change]}, token
+        "POST", "/sync/push", {"device_id": device_id, "schema_version": 2, "changes": [change]}, token
     )
     assert status == 200 and body["accepted"], body
     version = body["accepted"][0]["version"]
 
     status, body = call(
-        "POST", "/sync/push", {"device_id": device_id, "changes": [change]}, token
+        "POST", "/sync/push", {"device_id": device_id, "schema_version": 2, "changes": [change]}, token
     )
     assert status == 200 and body["accepted"][0]["version"] == version, body
 
@@ -69,7 +69,7 @@ def main() -> None:
         updated_at="2026-11-29T11:00:00Z",
     )
     status, body = call(
-        "POST", "/sync/push", {"device_id": device_id, "changes": [done]}, token
+        "POST", "/sync/push", {"device_id": device_id, "schema_version": 2, "changes": [done]}, token
     )
     assert status == 200 and body["accepted"], body
 
@@ -82,7 +82,7 @@ def main() -> None:
         updated_at="2026-11-29T12:00:00Z",
     )
     status, body = call(
-        "POST", "/sync/push", {"device_id": device_id, "changes": [revert]}, token
+        "POST", "/sync/push", {"device_id": device_id, "schema_version": 2, "changes": [revert]}, token
     )
     assert status == 200, body
     assert body["conflicts"], body

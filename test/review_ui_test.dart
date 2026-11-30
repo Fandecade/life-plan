@@ -138,7 +138,7 @@ void main() {
     overdueReview = LearningReview.create(
       sessionId: 'review-ui',
       actionItemId: reviewTask.id,
-      dueDate: DateTime.now().subtract(const Duration(days: 1)),
+      dueDate: DateTime.now().subtract(const Duration(hours: 2)),
       intervalDays: 3,
     );
     await bootstrap.learningReviews.put(overdueReview);
@@ -351,14 +351,18 @@ void main() {
   testWidgets('逾期复习可自由安排时间并同步到时间盒', (WidgetTester tester) async {
     await openReview(tester);
 
-    // 逾期复习到期在昨天，用周复盘窗口才能看到。
+    // 逾期复习到期在今天早些时候，周复盘窗口即可覆盖并保持过期状态。
     await tester.tap(find.text('周复盘'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    final Finder schedule = find.text('安排时间').first;
-    await tester.ensureVisible(schedule);
-    await tester.tap(schedule);
+    final Finder schedule = find.text('安排时间');
+    await tester.scrollUntilVisible(
+      schedule,
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(schedule.first);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
@@ -588,7 +592,7 @@ void main() {
   testWidgets('能力分布点击可跳转并聚焦图谱能力', (WidgetTester tester) async {
     await openReview(tester);
 
-    final Finder legend = find.textContaining('结构化表达与输出').first;
+    final Finder legend = find.textContaining('PCB').first;
     await tester.tap(legend);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));

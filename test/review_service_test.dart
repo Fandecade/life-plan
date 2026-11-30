@@ -56,11 +56,17 @@ void main() {
 
   test('数据快照与待校准事项覆盖四大模块', () async {
     final ReviewWindow window =
-        ReviewWindow.of(ReviewPeriodType.weekly, DateTime.now());
-    final DateTime yesterday =
-        AppDate.startOfDay(DateTime.now().subtract(const Duration(days: 1)));
+        ReviewWindow.of(ReviewPeriodType.monthly, DateTime.now());
+    final DateTime today = AppDate.startOfDay(DateTime.now());
+    final DateTime yesterday = today.subtract(const Duration(days: 1));
+    final DateTime plannedAt = yesterday.add(const Duration(hours: 10));
 
-    final Capability capability = bootstrap.capabilities.all.first;
+    final Vision vision = bootstrap.visions.all.first;
+    final Capability capability = await bootstrap.capabilities.create(
+      visionId: vision.id,
+      title: '复盘快照能力',
+      kind: CapabilityKind.domain,
+    );
     final ActionItem task = await bootstrap.actions.create(
       title: '复盘快照任务',
       capabilityId: capability.id,
@@ -70,12 +76,12 @@ void main() {
     await bootstrap.actions.save(
       task.copyWith(
         status: ActionItemStatus.completed,
-        completedAt: yesterday.add(const Duration(hours: 10)),
+        completedAt: plannedAt,
       ),
     );
     final TimeBlock block = await bootstrap.timeBlocks.schedule(
       title: '复盘快照任务',
-      startAt: yesterday.add(const Duration(hours: 10)),
+      startAt: plannedAt,
       durationMinutes: 60,
       actionItemId: task.id,
     );
@@ -83,7 +89,7 @@ void main() {
     await bootstrap.learningSessions.put(
       LearningSession.create(actionItemId: task.id).copyWith(
         isFinished: true,
-        completedAt: yesterday.add(const Duration(hours: 12)),
+        completedAt: plannedAt.add(const Duration(hours: 2)),
       ),
     );
     await bootstrap.learningReviews.put(

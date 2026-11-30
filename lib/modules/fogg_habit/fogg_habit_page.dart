@@ -7,6 +7,7 @@ import '../../core/database/repositories.dart';
 import '../../core/models/models.dart';
 import '../../core/services/deletion_service.dart';
 import '../../core/services/habit_service.dart';
+import '../../core/state/ui_controller.dart';
 import '../../core/utils/date_utils.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_card.dart';
@@ -434,6 +435,22 @@ class _FoggHabitPageState extends State<FoggHabitPage> {
                 color: palette.textTertiary,
               ),
             ),
+            if (habit.linkedCapabilityId != null) ...<Widget>[
+              const SizedBox(height: 2),
+              InkWell(
+                onTap: () => context
+                    .read<UiController>()
+                    .openCapability(habit.linkedCapabilityId!),
+                child: Text(
+                  '服务能力：${context.read<CapabilityRepository>().pathLabel(habit.linkedCapabilityId!)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.texts.labelSmall?.copyWith(
+                    color: palette.accent,
+                  ),
+                ),
+              ),
+            ],
             if (habit.anchorHabitId != null) ...<Widget>[
               const SizedBox(height: 2),
               Text(

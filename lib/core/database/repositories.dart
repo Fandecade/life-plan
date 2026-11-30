@@ -198,21 +198,151 @@ class VisionRepository extends JsonEntityRepository<Vision> {
 class CapabilityRepository extends JsonEntityRepository<Capability> {
   CapabilityRepository(Box<String> box) : super(box, Capability.fromJson);
 
+  static int compareOrder(Capability a, Capability b) {
+    if (a.sortOrder != b.sortOrder) {
+      return a.sortOrder.compareTo(b.sortOrder);
+    }
+    return a.createdAt.compareTo(b.createdAt);
+  }
+
   List<Capability> forVision(String visionId) => all
       .where((Capability item) => item.visionId == visionId)
+      .toList(growable: false)
+    ..sort(compareOrder);
+
+  /// 愿景直属的领域节点。
+  List<Capability> rootsOf(String visionId) => forVision(visionId)
+      .where((Capability item) => item.parentId == null)
       .toList(growable: false);
+
+  List<Capability> childrenOf(String parentId) => all
+      .where((Capability item) => item.parentId == parentId)
+      .toList(growable: false)
+    ..sort(compareOrder);
+
+  /// 含根节点的完整子树，迭代式 BFS + 已访问集合，脏数据也不会死循环。
+  List<Capability> subtreeOf(String rootId) {
+    final Capability? root = byId(rootId);
+    if (root == null) return const <Capability>[];
+    final Map<String, List<Capability>> childrenByParent =
+        <String, List<Capability>>{};
+    for (final Capability item in all) {
+      final String? parentId = item.parentId;
+      if (parentId == null) continue;
+      childrenByParent.putIfAbsent(parentId, () => <Capability>[]).add(item);
+    }
+    final List<Capability> result = <Capability>[root];
+    final Set<String> visited = <String>{root.id};
+    final List<String> queue = <String>[root.id];
+    while (queue.isNotEmpty) {
+      final String current = queue.removeAt(0);
+      for (final Capability child
+          in childrenByParent[current] ?? const <Capability>[]) {
+        if (!visited.add(child.id)) continue;
+        result.add(child);
+        queue.add(child.id);
+      }
+    }
+    return result;
+  }
+
+  /// 从根到父节点的路径（不含自身）。
+  List<Capability> ancestorsOf(String id) {
+    final List<Capability> result = <Capability>[];
+    final Set<String> visited = <String>{id};
+    String? parentId = byId(id)?.parentId;
+    while (parentId != null && visited.add(parentId)) {
+      final Capability? parent = byId(parentId);
+      if (parent == null) break;
+      result.insert(0, parent);
+      parentId = parent.parentId;
+    }
+    return result;
+  }
+
+  /// 完整路径，例如「软件工程 / 前端 / React」。
+  String pathLabel(String id, {String separator = ' / '}) {
+    final Capability? node = byId(id);
+    if (node == null) return '';
+    final List<String> parts = <String>[
+      ...ancestorsOf(id).map((Capability item) => item.title),
+      node.title,
+    ];
+    return parts.where((String item) => item.trim().isNotEmpty).join(separator);
+  }
+
+  /// 是否可以把 [id] 移动到 [newParentId] 之下。
+  bool canMove(String id, String? newParentId) {
+    if (id == newParentId) return false;
+    final Capability? node = byId(id);
+    if (node == null) return false;
+    if (newParentId == null) return true;
+    final Capability? parent = byId(newParentId);
+    if (parent == null || parent.visionId != node.visionId) return false;
+    return !subtreeOf(id).any((Capability item) => item.id == newParentId);
+  }
+
+  /// 移动节点并重算整棵子树的层级；非法移动直接忽略。
+  Future<void> move(String id, String? newParentId, {int? sortOrder}) async {
+    if (!canMove(id, newParentId)) return;
+    final Capability? node = byId(id);
+    if (node == null) return;
+    final int nextDepth =
+        newParentId == null ? 0 : ((byId(newParentId)?.depth ?? 0) + 1);
+    await save(
+      node.copyWith(
+        parentId: newParentId,
+        clearParent: newParentId == null,
+        depth: nextDepth,
+        sortOrder: sortOrder ?? _nextSortOrder(newParentId),
+      ),
+    );
+    for (final Capability descendant in subtreeOf(id)) {
+      if (descendant.id == id) continue;
+      final int expected =
+          ((byId(descendant.parentId)?.depth ?? 0) + 1).clamp(0, 99);
+      if (descendant.depth != expected) {
+        await save(descendant.copyWith(depth: expected));
+      }
+    }
+  }
+
+  int _nextSortOrder(String? parentId) {
+    int maxOrder = -1;
+    for (final Capability item in all) {
+      if (item.parentId != parentId) continue;
+      if (item.sortOrder > maxOrder) maxOrder = item.sortOrder;
+    }
+    return maxOrder + 1;
+  }
 
   Future<Capability> create({
     required String visionId,
     required String title,
     String description = '',
     String targetLevel = '',
+    String? parentId,
+    CapabilityKind kind = CapabilityKind.subject,
+    int mastery = 0,
+    int targetMastery = 3,
+    String masterySource = 'manual',
+    String tagsJson = '[]',
   }) async {
+    final Capability? parent = parentId == null ? null : byId(parentId);
+    final String? resolvedParentId = parent == null ? null : parent.id;
     final Capability capability = Capability.create(
       visionId: visionId,
       title: title.trim(),
       description: description,
       targetLevel: targetLevel,
+      parentId: resolvedParentId,
+      kind: kind,
+      depth: parent == null ? 0 : parent.depth + 1,
+      sortOrder: _nextSortOrder(resolvedParentId),
+      mastery: mastery,
+      targetMastery: targetMastery,
+      masterySource: masterySource,
+      tagsJson: tagsJson,
     );
     await put(capability);
     return capability;
@@ -690,6 +820,7 @@ class ArtifactRepository extends JsonEntityRepository<Artifact> {
     ArtifactType type = ArtifactType.explanation,
     String? capabilityId,
     String? actionItemId,
+    String? projectId,
     String? sessionId,
     String url = '',
     String note = '',
@@ -699,6 +830,7 @@ class ArtifactRepository extends JsonEntityRepository<Artifact> {
       type: type,
       capabilityId: capabilityId,
       actionItemId: actionItemId,
+      projectId: projectId,
       sessionId: sessionId,
       url: url,
       note: note,

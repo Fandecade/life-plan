@@ -5,11 +5,13 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../app/router/module_routes.dart';
 import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_theme.dart';
 import '../../core/database/repositories.dart';
 import '../../core/models/models.dart';
 import '../../core/services/action_line.dart';
+import '../../core/services/deletion_service.dart';
 import '../../core/services/habit_service.dart';
 import '../../core/services/review_service.dart';
 import '../../core/services/schedule_picker.dart';
@@ -522,7 +524,7 @@ class _ReviewPageState extends State<ReviewPage> {
   }
 
   Future<void> _dropAction(ActionItem task) async {
-    await context.read<ActionItemRepository>().softDelete(task.id);
+    await context.read<DeletionService>().deleteTask(task.id);
     if (!mounted) return;
     _toast('已放弃这条行动');
   }
@@ -1225,6 +1227,16 @@ class _ReviewPageState extends State<ReviewPage> {
       blocks.add(_indicatorCard(context, palette, snapshot));
     }
 
+    final List<Project> activeProjects = context
+        .watch<ProjectRepository>()
+        .all
+        .where((Project item) => item.status == ProjectStatus.active)
+        .toList(growable: false);
+    if (activeProjects.isNotEmpty) {
+      blocks.add(const SizedBox(height: AppSpacing.md));
+      blocks.add(_projectCard(context, palette, activeProjects));
+    }
+
     if (deep && strategies.isNotEmpty) {
       blocks.add(const SizedBox(height: AppSpacing.md));
       blocks.add(_strategyCard(context, palette, strategies));
@@ -1369,6 +1381,69 @@ class _ReviewPageState extends State<ReviewPage> {
                   ),
                 ),
               ),
+        ],
+      ),
+    );
+  }
+
+  Widget _projectCard(
+    BuildContext context,
+    AppPalette palette,
+    List<Project> projects,
+  ) {
+    final List<ActionItem> actions = context.watch<ActionItemRepository>().all;
+    final List<Artifact> artifacts = context.watch<ArtifactRepository>().all;
+
+    return AppCard(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          SectionHeader(title: '项目进展', subtitle: '综合实践是否在推进'),
+          const SizedBox(height: AppSpacing.sm),
+          for (final Project project in projects.take(5))
+            InkWell(
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+              onTap: () =>
+                  context.read<UiController>().setRoute(AppRoutes.projects),
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 7),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Text(
+                            project.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.texts.bodyMedium,
+                          ),
+                        ),
+                        Text(
+                          '阶段 ${project.doneStages}/${project.stages.length}',
+                          style: context.texts.labelSmall,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          '任务 ${actions.where((ActionItem item) => item.projectId == project.id && item.isCompleted).length}/${actions.where((ActionItem item) => item.projectId == project.id).length}'
+                          ' · 成果 ${artifacts.where((Artifact item) => item.projectId == project.id).length}',
+                          style: context.texts.labelSmall?.copyWith(
+                            color: palette.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    ProgressHairline(
+                      value: project.stageProgress,
+                      color: palette.accent,
+                    ),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
     );

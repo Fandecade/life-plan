@@ -2,7 +2,7 @@ import json
 from datetime import datetime
 from typing import List
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,6 +21,8 @@ from ..schemas import (
 )
 
 router = APIRouter(prefix="/sync", tags=["sync"])
+
+CURRENT_SCHEMA_VERSION = 2
 
 
 def _change_out(change: Change) -> ChangeOut:
@@ -50,6 +52,12 @@ async def push(
 ):
     accepted: List[AcceptedOut] = []
     conflicts: List[ConflictOut] = []
+
+    if body.schema_version < CURRENT_SCHEMA_VERSION:
+        raise HTTPException(
+            status_code=409,
+            detail="客户端数据版本过旧，请先升级到支持能力树的新版本再同步",
+        )
 
     if body.device_id:
         device = await session.get(Device, body.device_id)

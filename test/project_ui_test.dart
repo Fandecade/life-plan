@@ -63,7 +63,7 @@ void main() {
       (Project item) => item.title == 'UI 项目',
     );
 
-    await tester.tap(find.text('UI 项目'));
+    await tester.tap(find.byTooltip('编辑项目').first);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('编辑项目'), findsOneWidget);

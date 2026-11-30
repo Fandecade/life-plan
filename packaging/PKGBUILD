@@ -1,7 +1,7 @@
 # Maintainer: zuolan
 pkgname=life-planner
 pkgver=0.1.0
-pkgrel=1
+pkgrel=3
 pkgdesc="跨平台个人成长与时间管理系统：人生规划图谱 / 全局时间盒 / 输出式学习 / 福格微习惯 / 及时复盘"
 arch=('x86_64')
 url="https://github.com/"

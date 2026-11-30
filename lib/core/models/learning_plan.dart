@@ -339,6 +339,7 @@ class LearningPlan extends SyncEntity {
     required super.updatedAt,
     required this.title,
     this.taskId,
+    this.capabilityId,
     this.scheduledDate,
     this.goal = '',
     this.basics = '',
@@ -355,6 +356,9 @@ class LearningPlan extends SyncEntity {
   });
 
   final String? taskId;
+
+  /// 计划归属的能力/主题；独立学习计划也可以直接挂到主题。
+  final String? capabilityId;
 
   /// 计划自身的排期日期：独立学习（无绑定任务）用它进入今日待学。
   final DateTime? scheduledDate;
@@ -391,6 +395,7 @@ class LearningPlan extends SyncEntity {
   factory LearningPlan.create({
     required String title,
     String? taskId,
+    String? capabilityId,
     DateTime? scheduledDate,
     String goal = '',
     String basics = '',
@@ -409,6 +414,7 @@ class LearningPlan extends SyncEntity {
       updatedAt: now,
       title: title,
       taskId: taskId,
+      capabilityId: capabilityId,
       scheduledDate: scheduledDate,
       goal: goal,
       basics: basics,
@@ -426,6 +432,8 @@ class LearningPlan extends SyncEntity {
     String? title,
     String? taskId,
     bool clearTaskId = false,
+    String? capabilityId,
+    bool clearCapabilityId = false,
     DateTime? scheduledDate,
     bool clearScheduledDate = false,
     String? goal,
@@ -448,6 +456,9 @@ class LearningPlan extends SyncEntity {
     createdAt: createdAt,
     updatedAt: updatedAt ?? DateTime.now(),
     taskId: clearTaskId ? null : (taskId ?? this.taskId),
+    capabilityId: clearCapabilityId
+        ? null
+        : (capabilityId ?? this.capabilityId),
     scheduledDate: clearScheduledDate
         ? null
         : (scheduledDate ?? this.scheduledDate),
@@ -472,6 +483,7 @@ class LearningPlan extends SyncEntity {
   Map<String, dynamic> toJson() => <String, dynamic>{
     ...baseToJson(),
     'taskId': taskId,
+    'capabilityId': capabilityId,
     'scheduledDate': scheduledDate?.toIso8601String(),
     'title': title,
     'goal': goal,
@@ -491,6 +503,7 @@ class LearningPlan extends SyncEntity {
     createdAt: parseDate(json['createdAt']),
     updatedAt: parseDate(json['updatedAt']),
     taskId: json['taskId'] as String?,
+    capabilityId: json['capabilityId'] as String?,
     scheduledDate: parseNullableDate(json['scheduledDate']),
     title: json['title'] as String? ?? '',
     goal: json['goal'] as String? ?? '',

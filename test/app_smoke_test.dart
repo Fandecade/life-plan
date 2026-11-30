@@ -78,10 +78,10 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    // 愿景 → 能力 → 任务 三级节点同时存在
-    expect(find.text('成为能独立交付产品的创造者'), findsWidgets);
-    expect(find.text('产品设计与实现'), findsWidgets);
-    expect(find.text('结构化表达与输出'), findsWidgets);
+    // 愿景 → 领域/科目 → 行动 节点同时存在
+    expect(find.text('成为软硬全栈工程师'), findsWidgets);
+    expect(find.text('软件工程'), findsWidgets);
+    expect(find.text('硬件工程'), findsWidgets);
     expect(find.byType(TaskNodeCard), findsWidgets);
     expect(find.text('愿景'), findsWidgets);
     expect(find.text('能力'), findsWidgets);
@@ -107,7 +107,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    final int before = bootstrap.actions.all.length;
+    final Set<String> beforeIds =
+        bootstrap.actions.all.map((ActionItem item) => item.id).toSet();
 
     await tester.tap(find.byType(TaskNodeCard).first);
     await tester.pumpAndSettle();
@@ -115,13 +116,12 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pumpAndSettle();
 
-    final List<ActionItem> all = bootstrap.actions.all;
-    expect(all.length, before + 1, reason: 'Tab 应在选中任务下创建子任务');
-    final List<ActionItem> subtasks =
-        all.where((ActionItem item) => item.parentId != null).toList();
-    expect(subtasks, hasLength(1));
-    expect(subtasks.first.title, '新子任务');
-    expect(find.text('子任务'), findsWidgets, reason: '节点需显示类型标签');
+    final List<ActionItem> created = bootstrap.actions.all
+        .where((ActionItem item) => !beforeIds.contains(item.id))
+        .toList(growable: false);
+    expect(created, hasLength(1), reason: 'Tab 应在同科目下创建同级行动');
+    expect(created.single.title, '新行动');
+    expect(created.single.parentId, isNull, reason: '行动不再嵌套成任务树');
   });
 
   testWidgets('空格打开节点详情，Enter 创建同级任务', (WidgetTester tester) async {

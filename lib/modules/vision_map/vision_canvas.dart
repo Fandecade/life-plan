@@ -112,19 +112,6 @@ class _VisionCanvasState extends State<VisionCanvas> {
   // 选中与高亮
   // ---------------------------------------------------------------------------
 
-  int _taskDepth(ActionItem item) {
-    int depth = 1;
-    String? parentId = item.parentId;
-    int guard = 0;
-    while (parentId != null && guard < 12) {
-      final ActionItem? parent = _tasksById[parentId];
-      if (parent == null) break;
-      depth++;
-      parentId = parent.parentId;
-      guard++;
-    }
-    return depth;
-  }
 
   Offset _withDrag(String id, Offset position) =>
       _dragId == id ? position + _dragDelta : position;
@@ -303,15 +290,10 @@ class _VisionCanvasState extends State<VisionCanvas> {
     } else {
       final ActionItem? parent = _tasksById[selection.id];
       if (parent == null) return;
-      final int depth = taskDepthOf(parent, _tasksById);
-      if (depth >= MapMetrics.maxTaskDepth - 1) {
-        _toast('任务最多 ${MapMetrics.maxTaskDepth} 级');
-        return;
-      }
+      // 行动不再嵌套：在同一个科目下新增一条同级行动。
       final ActionItem item = await context.read<ActionItemRepository>().create(
-            title: '新子任务',
+            title: '新行动',
             capabilityId: parent.capabilityId,
-            parentId: parent.id,
           );
       created = MapSelection(
         MapNodeType.task,
@@ -348,9 +330,8 @@ class _VisionCanvasState extends State<VisionCanvas> {
       final ActionItem? item = _tasksById[selection.id];
       if (item == null) return;
       final ActionItem sibling = await context.read<ActionItemRepository>().create(
-            title: '新任务',
+            title: '新行动',
             capabilityId: item.capabilityId,
-            parentId: item.parentId,
           );
       created = MapSelection(
         MapNodeType.task,
@@ -778,7 +759,7 @@ class _VisionCanvasState extends State<VisionCanvas> {
                                   text,
                                 ),
                                 onCancelEdit: _cancelEditing,
-                                canAddChild: _taskDepth(item) < 3,
+
                                 onAction: (MapNodeAction action) =>
                                     widget.onTaskAction(item, action),
                               ),
@@ -828,24 +809,6 @@ class _VisionCanvasState extends State<VisionCanvas> {
     return list.where((ActionItem item) => item.isCompleted).length;
   }
 
-  void _toast(String message) {
-    final AppPalette palette = context.palette;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          message,
-          style: context.texts.bodyMedium?.copyWith(color: palette.background),
-        ),
-        backgroundColor: palette.textPrimary,
-        behavior: SnackBarBehavior.floating,
-        width: 240,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.sm),
-        ),
-        duration: const Duration(seconds: 2),
-      ),
-    );
-  }
 }
 
 class _DraggableNode extends StatelessWidget {
@@ -894,18 +857,9 @@ class _ShortcutHint extends StatelessWidget {
         case MapNodeType.vision:
           hints.addAll(<String>['Tab 添加能力', 'Enter 新建愿景']);
         case MapNodeType.capability:
-          hints.addAll(<String>['Tab 添加任务', 'Enter 同级能力']);
+          hints.addAll(<String>['Tab 添加行动', 'Enter 同级科目']);
         case MapNodeType.task:
-          hints.add('Enter 同级任务');
-          final ActionItem? item = tasksById[current.id];
-          if (item != null) {
-            final int depth = taskDepthOf(item, tasksById);
-            hints.add(
-              depth >= MapMetrics.maxTaskDepth - 1
-                  ? '已达任务最大层级'
-                  : 'Tab 添加子任务',
-            );
-          }
+          hints.add('Enter 同级行动');
       }
     }
 

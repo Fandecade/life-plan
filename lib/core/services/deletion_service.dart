@@ -52,8 +52,24 @@ class DeletionService {
     await visions.purge(visionId);
   }
 
-  /// 删除能力：连带其任务、成果、项目关联与习惯绑定。
+  /// 删除能力：子科目提升到被删节点的父级，本节点行动与关联一并清理。
   Future<void> deleteCapability(String capabilityId) async {
+    final Capability? node = capabilities.byId(capabilityId);
+    for (final Capability child in capabilities.childrenOf(capabilityId)) {
+      await capabilities.move(child.id, node?.parentId);
+    }
+    await _purgeCapability(capabilityId);
+  }
+
+  /// 删除能力：连同整棵子树一起删除。
+  Future<void> deleteCapabilityCascade(String capabilityId) async {
+    for (final Capability child in capabilities.childrenOf(capabilityId)) {
+      await deleteCapabilityCascade(child.id);
+    }
+    await _purgeCapability(capabilityId);
+  }
+
+  Future<void> _purgeCapability(String capabilityId) async {
     for (final ActionItem item in actions.forCapability(capabilityId)) {
       await deleteTask(item.id);
     }
@@ -71,6 +87,15 @@ class DeletionService {
       await projects.save(
         project.copyWith(
           capabilityIdsJson: jsonEncode(kept),
+          syncStatus: SyncStatus.pendingUpdate,
+        ),
+      );
+    }
+    for (final LearningPlan plan in learningPlans.all) {
+      if (plan.capabilityId != capabilityId) continue;
+      await learningPlans.put(
+        plan.copyWith(
+          clearCapabilityId: true,
           syncStatus: SyncStatus.pendingUpdate,
         ),
       );
@@ -122,11 +147,15 @@ class DeletionService {
     await actions.purge(taskId);
   }
 
-  /// 删除项目：任务保留，只解除「所属项目」引用。
+  /// 删除项目：任务与成果保留，只解除「所属项目」引用。
   Future<void> deleteProject(String projectId) async {
     for (final ActionItem item in actions.all) {
       if (item.projectId != projectId) continue;
       await actions.save(item.copyWith(clearProject: true));
+    }
+    for (final Artifact artifact in artifacts.all) {
+      if (artifact.projectId != projectId) continue;
+      await artifacts.save(artifact.copyWith(clearProject: true));
     }
     await projects.purge(projectId);
   }
@@ -135,10 +164,32 @@ class DeletionService {
   Future<void> deletePlan(String planId) async {
     for (final LearningSession session in learningSessions.all) {
       if (session.planId != planId) continue;
-      await _purgeReviewsOf(session.id);
-      await learningSessions.purge(session.id);
+      await deleteSession(session.id);
     }
     await learningPlans.purge(planId);
+  }
+
+  /// 删除单次学习会话：连带复习与复习时间块；成果保留，只解除会话关联。
+  Future<void> deleteSession(String sessionId) async {
+    await _purgeReviewsOf(sessionId);
+    await learningSessions.purge(sessionId);
+    for (final Artifact artifact in artifacts.all) {
+      if (artifact.sessionId != sessionId) continue;
+      await artifacts.save(artifact.copyWith(clearSession: true));
+    }
+  }
+
+  /// 清空某个任务的学习记录，保留任务本身。
+  Future<void> resetLearningForTask(String taskId) async {
+    for (final LearningSession session
+        in learningSessions.forActionItem(taskId)) {
+      await deleteSession(session.id);
+    }
+    for (final LearningReview review
+        in learningReviews.forActionItem(taskId)) {
+      await _purgeBlocksOfReview(review.id);
+      await learningReviews.purge(review.id);
+    }
   }
 
   /// 删除微习惯：连带打卡记录、配方版本与下游习惯的锚点绑定。

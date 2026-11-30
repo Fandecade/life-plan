@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 
 import '../database/repositories.dart';
 import '../models/models.dart';
+import '../utils/date_utils.dart';
 import 'ai_context_builder.dart';
 import 'ai_models.dart';
 
@@ -17,6 +18,10 @@ class AiToolRegistry {
     required this.projects,
     required this.habits,
     required this.reviewLogs,
+    required this.timeBlocks,
+    required this.artifacts,
+    required this.learningPlans,
+    required this.learningReviews,
   });
 
   final AiContextBuilder context;
@@ -26,6 +31,10 @@ class AiToolRegistry {
   final ProjectRepository projects;
   final FoggHabitRepository habits;
   final ReviewLogRepository reviewLogs;
+  final TimeBlockRepository timeBlocks;
+  final ArtifactRepository artifacts;
+  final LearningPlanRepository learningPlans;
+  final LearningReviewRepository learningReviews;
 
   List<AiToolSpec> get specs => <AiToolSpec>[
     const AiToolSpec(
@@ -123,6 +132,14 @@ class AiToolRegistry {
         'type': 'object',
         'properties': <String, dynamic>{
           'visionTitle': <String, dynamic>{'type': 'string'},
+          'parentPath': <String, dynamic>{
+            'type': 'string',
+            'description': '父能力路径，如 软件工程/前端；为空表示领域',
+          },
+          'kind': <String, dynamic>{
+            'type': 'string',
+            'description': 'domain / subject / topic / point',
+          },
           'title': <String, dynamic>{'type': 'string'},
           'targetLevel': <String, dynamic>{'type': 'string'},
         },
@@ -135,7 +152,10 @@ class AiToolRegistry {
       parameters: <String, dynamic>{
         'type': 'object',
         'properties': <String, dynamic>{
-          'capabilityTitle': <String, dynamic>{'type': 'string'},
+          'capabilityTitle': <String, dynamic>{
+            'type': 'string',
+            'description': '能力路径或唯一标题，如 软件工程/前端/React',
+          },
           'title': <String, dynamic>{'type': 'string'},
           'evidence': <String, dynamic>{'type': 'string'},
         },
@@ -168,7 +188,10 @@ class AiToolRegistry {
             'type': 'string',
             'description': 'yyyy-MM-dd',
           },
-          'capabilityTitle': <String, dynamic>{'type': 'string'},
+          'capabilityTitle': <String, dynamic>{
+            'type': 'string',
+            'description': '能力路径或唯一标题，如 软件工程/前端/React',
+          },
           'projectTitle': <String, dynamic>{'type': 'string'},
         },
         'required': <String>['title'],
@@ -201,7 +224,10 @@ class AiToolRegistry {
             'type': 'string',
             'description': 'yyyy-MM-dd',
           },
-          'capabilityTitle': <String, dynamic>{'type': 'string'},
+          'capabilityTitle': <String, dynamic>{
+            'type': 'string',
+            'description': '能力路径或唯一标题，如 软件工程/前端/React',
+          },
           'projectTitle': <String, dynamic>{'type': 'string'},
           'scheduleDate': <String, dynamic>{
             'type': 'string',
@@ -291,7 +317,10 @@ class AiToolRegistry {
       parameters: <String, dynamic>{
         'type': 'object',
         'properties': <String, dynamic>{
-          'capabilityTitle': <String, dynamic>{'type': 'string'},
+          'capabilityTitle': <String, dynamic>{
+            'type': 'string',
+            'description': '能力路径或唯一标题，如 软件工程/前端/React',
+          },
           'title': <String, dynamic>{'type': 'string'},
           'targetLevel': <String, dynamic>{'type': 'string'},
           'visionTitle': <String, dynamic>{'type': 'string'},
@@ -313,7 +342,10 @@ class AiToolRegistry {
             'type': 'string',
             'description': 'yyyy-MM-dd',
           },
-          'capabilityTitle': <String, dynamic>{'type': 'string'},
+          'capabilityTitle': <String, dynamic>{
+            'type': 'string',
+            'description': '能力路径或唯一标题，如 软件工程/前端/React',
+          },
           'projectTitle': <String, dynamic>{'type': 'string'},
         },
         'required': <String>['taskTitle'],
@@ -519,8 +551,12 @@ class AiToolRegistry {
               'presentation',
             ],
           },
-          'capabilityTitle': <String, dynamic>{'type': 'string'},
+          'capabilityTitle': <String, dynamic>{
+            'type': 'string',
+            'description': '能力路径或唯一标题，如 软件工程/前端/React',
+          },
           'taskTitle': <String, dynamic>{'type': 'string'},
+          'projectTitle': <String, dynamic>{'type': 'string'},
           'url': <String, dynamic>{'type': 'string'},
           'note': <String, dynamic>{'type': 'string'},
         },
@@ -559,6 +595,121 @@ class AiToolRegistry {
           'aspiration': <String, dynamic>{'type': 'string'},
         },
         'required': <String>['habitTitle'],
+      },
+    ),
+    AiToolSpec(
+      name: 'list_time_blocks',
+      description: '查询某天的时间盒安排（date=yyyy-MM-dd，默认今天）。',
+      parameters: <String, dynamic>{
+        'type': 'object',
+        'properties': <String, dynamic>{
+          'date': <String, dynamic>{'type': 'string'},
+        },
+      },
+    ),
+    AiToolSpec(
+      name: 'list_artifacts',
+      description: '查询能力成果，可按能力路径或项目标题过滤。',
+      parameters: <String, dynamic>{
+        'type': 'object',
+        'properties': <String, dynamic>{
+          'capabilityTitle': <String, dynamic>{'type': 'string'},
+          'projectTitle': <String, dynamic>{'type': 'string'},
+          'limit': <String, dynamic>{'type': 'integer'},
+        },
+      },
+    ),
+    AiToolSpec(
+      name: 'list_learning_plans',
+      description: '查询学习计划、状态、阶段数、绑定任务与归属主题。',
+      parameters: <String, dynamic>{
+        'type': 'object',
+        'properties': <String, dynamic>{
+          'limit': <String, dynamic>{'type': 'integer'},
+        },
+      },
+    ),
+    AiToolSpec(
+      name: 'list_learning_reviews',
+      description: '查询待复习节点，可按任务标题过滤。',
+      parameters: <String, dynamic>{
+        'type': 'object',
+        'properties': <String, dynamic>{
+          'taskTitle': <String, dynamic>{'type': 'string'},
+          'limit': <String, dynamic>{'type': 'integer'},
+        },
+      },
+    ),
+    AiToolSpec(
+      name: 'habit_checkin',
+      description: '为微习惯打卡草稿（date=yyyy-MM-dd，默认今天）。',
+      parameters: <String, dynamic>{
+        'type': 'object',
+        'properties': <String, dynamic>{
+          'habitTitle': <String, dynamic>{'type': 'string'},
+          'date': <String, dynamic>{'type': 'string'},
+          'isExtra': <String, dynamic>{'type': 'boolean'},
+        },
+        'required': <String>['habitTitle'],
+      },
+    ),
+    AiToolSpec(
+      name: 'update_task_status',
+      description:
+          '更新行动状态草稿：inbox/scheduled/inProgress/consolidating/completed/deferred。',
+      parameters: <String, dynamic>{
+        'type': 'object',
+        'properties': <String, dynamic>{
+          'taskTitle': <String, dynamic>{'type': 'string'},
+          'status': <String, dynamic>{'type': 'string'},
+        },
+        'required': <String>['taskTitle', 'status'],
+      },
+    ),
+    AiToolSpec(
+      name: 'start_learning_session',
+      description: '为任务或学习计划开始一次学习会话草稿。',
+      parameters: <String, dynamic>{
+        'type': 'object',
+        'properties': <String, dynamic>{
+          'taskTitle': <String, dynamic>{'type': 'string'},
+          'planTitle': <String, dynamic>{'type': 'string'},
+          'title': <String, dynamic>{'type': 'string'},
+        },
+      },
+    ),
+    AiToolSpec(
+      name: 'complete_review',
+      description: '完成该任务最近一条到期复习草稿（outcome=smooth/again）。',
+      parameters: <String, dynamic>{
+        'type': 'object',
+        'properties': <String, dynamic>{
+          'taskTitle': <String, dynamic>{'type': 'string'},
+          'outcome': <String, dynamic>{
+            'type': 'string',
+            'enum': <String>['smooth', 'again'],
+          },
+        },
+        'required': <String>['taskTitle'],
+      },
+    ),
+    AiToolSpec(
+      name: 'delete_entity',
+      description:
+          '删除实体草稿（必须用户确认）：kind=task/capability/project/habit/plan。',
+      parameters: <String, dynamic>{
+        'type': 'object',
+        'properties': <String, dynamic>{
+          'kind': <String, dynamic>{
+            'type': 'string',
+            'enum': <String>['task', 'capability', 'project', 'habit', 'plan'],
+          },
+          'title': <String, dynamic>{
+            'type': 'string',
+            'description': '标题或能力路径，如 软件工程/前端/React',
+          },
+        },
+        'required': <String>['kind', 'title'],
       },
     ),
   ];
@@ -802,6 +953,47 @@ class AiToolRegistry {
           arguments,
           '更新微习惯「${_text(arguments['habitTitle'])}」',
         );
+      case 'list_time_blocks':
+        return _listTimeBlocks(arguments);
+      case 'list_artifacts':
+        return _listArtifacts(arguments);
+      case 'list_learning_plans':
+        return _listLearningPlans(arguments);
+      case 'list_learning_reviews':
+        return _listLearningReviews(arguments);
+      case 'habit_checkin':
+        return _draft(
+          'habit_checkin',
+          arguments,
+          '打卡「${_text(arguments['habitTitle'])}」',
+        );
+      case 'update_task_status':
+        return _draft(
+          'update_task_status',
+          arguments,
+          '更新「${_text(arguments['taskTitle'])}」状态为 ${_text(arguments['status'])}',
+        );
+      case 'start_learning_session':
+        final String learningTarget = _text(arguments['taskTitle']).isEmpty
+            ? _text(arguments['planTitle'])
+            : _text(arguments['taskTitle']);
+        return _draft(
+          'start_learning_session',
+          arguments,
+          '开始学习「$learningTarget」',
+        );
+      case 'complete_review':
+        return _draft(
+          'complete_review',
+          arguments,
+          '完成复习「${_text(arguments['taskTitle'])}」',
+        );
+      case 'delete_entity':
+        return _draft(
+          'delete_entity',
+          arguments,
+          '删除 ${_text(arguments['kind'])}「${_text(arguments['title'])}」',
+        );
       default:
         return <String, dynamic>{'error': '未知工具：$name'};
     }
@@ -859,6 +1051,169 @@ class AiToolRegistry {
               'capabilityId': item.capabilityId,
               'projectId': item.projectId,
               'parentId': item.parentId,
+            },
+          )
+          .toList(growable: false),
+    };
+  }
+
+  String? _capabilityIdOf(String titleOrPath) {
+    final List<String> parts = titleOrPath
+        .split('/')
+        .map((String item) => item.trim())
+        .where((String item) => item.isNotEmpty)
+        .toList(growable: false);
+    if (parts.isEmpty) return null;
+    final String leaf = parts.last.toLowerCase();
+    for (final Capability item in capabilities.all) {
+      if (item.title.trim().toLowerCase() == leaf) return item.id;
+    }
+    return null;
+  }
+
+  String? _projectIdOf(String title) {
+    final String key = title.trim().toLowerCase();
+    if (key.isEmpty) return null;
+    for (final Project item in projects.all) {
+      if (item.title.trim().toLowerCase() == key) return item.id;
+    }
+    return null;
+  }
+
+  String? _taskIdOf(String title) {
+    final String key = title.trim().toLowerCase();
+    if (key.isEmpty) return null;
+    for (final ActionItem item in actions.all) {
+      if (item.title.trim().toLowerCase() == key) return item.id;
+    }
+    return null;
+  }
+
+  Map<String, dynamic> _listTimeBlocks(Map<String, dynamic> arguments) {
+    final String date = _text(arguments['date']);
+    final String dayKey = date.isEmpty
+        ? AppDate.dateKey(DateTime.now())
+        : date;
+    final List<TimeBlock> items = timeBlocks.all
+        .where(
+          (TimeBlock block) => AppDate.dateKey(block.startAt) == dayKey,
+        )
+        .toList(growable: false)
+      ..sort((TimeBlock a, TimeBlock b) => a.startAt.compareTo(b.startAt));
+    return <String, dynamic>{
+      'date': dayKey,
+      'items': items
+          .map(
+            (TimeBlock block) => <String, dynamic>{
+              'id': block.id,
+              'title': block.title,
+              'startAt': block.startAt.toIso8601String(),
+              'durationMinutes': block.plannedMinutes,
+              'isCompleted': block.isCompleted,
+              'taskTitle': block.actionItemId == null
+                  ? null
+                  : actions.byId(block.actionItemId!)?.title,
+              'reviewId': block.learningReviewId,
+            },
+          )
+          .toList(growable: false),
+    };
+  }
+
+  Map<String, dynamic> _listArtifacts(Map<String, dynamic> arguments) {
+    final String capabilityTitle = _text(arguments['capabilityTitle']);
+    final String projectTitle = _text(arguments['projectTitle']);
+    final String? capabilityId = capabilityTitle.isEmpty
+        ? null
+        : _capabilityIdOf(capabilityTitle);
+    final String? projectId = projectTitle.isEmpty
+        ? null
+        : _projectIdOf(projectTitle);
+    final int limit = ((arguments['limit'] as num?)?.toInt() ?? 20).clamp(
+      1,
+      50,
+    );
+    final List<Artifact> items = artifacts.all
+        .where(
+          (Artifact item) =>
+              (capabilityId == null || item.capabilityId == capabilityId) &&
+              (projectId == null || item.projectId == projectId),
+        )
+        .take(limit)
+        .toList(growable: false);
+    return <String, dynamic>{
+      'items': items
+          .map(
+            (Artifact item) => <String, dynamic>{
+              'id': item.id,
+              'title': item.title,
+              'type': item.type.label,
+              'capabilityPath': item.capabilityId == null
+                  ? null
+                  : capabilities.pathLabel(item.capabilityId!),
+              'projectTitle': item.projectId == null
+                  ? null
+                  : projects.byId(item.projectId!)?.title,
+              'url': item.url,
+              'note': item.note,
+            },
+          )
+          .toList(growable: false),
+    };
+  }
+
+  Map<String, dynamic> _listLearningPlans(Map<String, dynamic> arguments) {
+    final int limit = ((arguments['limit'] as num?)?.toInt() ?? 20).clamp(
+      1,
+      50,
+    );
+    return <String, dynamic>{
+      'items': learningPlans.all.take(limit).map((LearningPlan plan) {
+        return <String, dynamic>{
+          'id': plan.id,
+          'title': plan.title,
+          'status': plan.status.label,
+          'scenario': plan.scenario.label,
+          'taskTitle': plan.taskId == null
+              ? null
+              : actions.byId(plan.taskId!)?.title,
+          'capabilityPath': plan.capabilityId == null
+              ? null
+              : capabilities.pathLabel(plan.capabilityId!),
+          'phases': plan.phases.length,
+        };
+      }).toList(growable: false),
+    };
+  }
+
+  Map<String, dynamic> _listLearningReviews(Map<String, dynamic> arguments) {
+    final String taskTitle = _text(arguments['taskTitle']);
+    final int limit = ((arguments['limit'] as num?)?.toInt() ?? 20).clamp(
+      1,
+      50,
+    );
+    final String? taskId = taskTitle.isEmpty ? null : _taskIdOf(taskTitle);
+    final List<LearningReview> items = learningReviews.all
+        .where(
+          (LearningReview review) =>
+              !review.isDone &&
+              (taskId == null || review.actionItemId == taskId),
+        )
+        .toList(growable: false)
+      ..sort(
+        (LearningReview a, LearningReview b) =>
+            a.dueDate.compareTo(b.dueDate),
+      );
+    return <String, dynamic>{
+      'items': items
+          .take(limit)
+          .map(
+            (LearningReview review) => <String, dynamic>{
+              'id': review.id,
+              'taskTitle': actions.byId(review.actionItemId)?.title,
+              'dueDate': AppDate.dateKey(review.dueDate),
+              'intervalDays': review.intervalDays,
+              'isOverdue': review.isOverdue,
             },
           )
           .toList(growable: false),

@@ -10,10 +10,12 @@ import '../core/ai/ai_tool_registry.dart';
 import '../core/ai/openai_provider.dart';
 import '../core/database/local_db.dart';
 import '../core/database/repositories.dart';
+import '../core/database/schema_upgrade.dart';
 import '../core/database/seed_data.dart';
 import '../core/models/models.dart';
 import '../core/plugin/core_modules.dart';
 import '../core/plugin/module_registry.dart';
+import '../core/services/capability_mastery.dart';
 import '../core/services/dashboard_service.dart';
 import '../core/services/deletion_service.dart';
 import '../core/services/habit_service.dart';
@@ -58,6 +60,7 @@ class AppBootstrap {
     required this.countdowns,
     required this.habitService,
     required this.reviewService,
+    required this.mastery,
     required this.routines,
     required this.schedules,
     required this.modules,
@@ -95,6 +98,7 @@ class AppBootstrap {
   final CountdownRepository countdowns;
   final HabitService habitService;
   final ReviewService reviewService;
+  final CapabilityMasteryService mastery;
   final RoutineService routines;
   final ScheduleService schedules;
   final ModuleRegistry modules;
@@ -113,6 +117,7 @@ class AppBootstrap {
   static Future<AppBootstrap> create({String? storagePath}) async {
     final LocalDatabase db = LocalDatabase();
     await db.open(storagePath: storagePath);
+    await SchemaUpgrade.ensureCurrent(db);
 
     final VisionRepository visions = VisionRepository(db.visions);
     final CapabilityRepository capabilities = CapabilityRepository(
@@ -173,6 +178,13 @@ class AppBootstrap {
       artifacts: artifacts,
       schedules: schedules,
     );
+    final CapabilityMasteryService mastery = CapabilityMasteryService(
+      capabilities: capabilities,
+      actions: actions,
+      artifacts: artifacts,
+      reviews: learningReviews,
+      plans: learningPlans,
+    );
     final ModuleRegistry modules = ModuleRegistry(
       modules: buildModuleDescriptors(),
       settings: db.settings,
@@ -220,6 +232,24 @@ class AppBootstrap {
       providers: aiProviders,
     );
     await aiSettings.load();
+    final DeletionService deletions = DeletionService(
+      visions: visions,
+      capabilities: capabilities,
+      actions: actions,
+      timeBlocks: timeBlocks,
+      learningSessions: learningSessions,
+      learningReviews: learningReviews,
+      learningPlans: learningPlans,
+      weeklyRoutines: weeklyRoutines,
+      routineExceptions: routineExceptions,
+      reviewLogs: reviewLogs,
+      foggHabits: foggHabits,
+      habitLogs: habitLogs,
+      habitRecipeVersions: habitRecipeVersions,
+      artifacts: artifacts,
+      projects: projects,
+      countdowns: countdowns,
+    );
     final AiContextBuilder aiContext = AiContextBuilder(
       visions: visions,
       capabilities: capabilities,
@@ -229,6 +259,9 @@ class AppBootstrap {
       habits: foggHabits,
       reviewLogs: reviewLogs,
       insights: insights,
+      learningPlans: learningPlans,
+      artifacts: artifacts,
+      learningReviews: learningReviews,
     );
     final AiToolRegistry aiTools = AiToolRegistry(
       context: aiContext,
@@ -238,6 +271,10 @@ class AppBootstrap {
       projects: projects,
       habits: foggHabits,
       reviewLogs: reviewLogs,
+      timeBlocks: timeBlocks,
+      artifacts: artifacts,
+      learningPlans: learningPlans,
+      learningReviews: learningReviews,
     );
     final AiDraftApplier aiDraftApplier = AiDraftApplier(
       visions: visions,
@@ -247,13 +284,16 @@ class AppBootstrap {
       routines: weeklyRoutines,
       schedules: schedules,
       habits: foggHabits,
+      habitLogs: habitLogs,
       reviewLogs: reviewLogs,
       learningSessions: learningSessions,
+      learningReviews: learningReviews,
       learningPlans: learningPlans,
       blocks: timeBlocks,
       countdowns: countdowns,
       artifacts: artifacts,
       insights: insights,
+      deletions: deletions,
       undoBox: db.settings,
     );
     final AiAssistantService aiAssistant = AiAssistantService(
@@ -351,24 +391,6 @@ class AppBootstrap {
     await sync.load();
     SyncHook.onRecorded = sync.scheduleSync;
 
-    final DeletionService deletions = DeletionService(
-      visions: visions,
-      capabilities: capabilities,
-      actions: actions,
-      timeBlocks: timeBlocks,
-      learningSessions: learningSessions,
-      learningReviews: learningReviews,
-      learningPlans: learningPlans,
-      weeklyRoutines: weeklyRoutines,
-      routineExceptions: routineExceptions,
-      reviewLogs: reviewLogs,
-      foggHabits: foggHabits,
-      habitLogs: habitLogs,
-      habitRecipeVersions: habitRecipeVersions,
-      artifacts: artifacts,
-      projects: projects,
-      countdowns: countdowns,
-    );
 
     return AppBootstrap._(
       db: db,
@@ -392,6 +414,7 @@ class AppBootstrap {
       countdowns: countdowns,
       habitService: habitService,
       reviewService: reviewService,
+      mastery: mastery,
       routines: routines,
       schedules: schedules,
       modules: modules,

@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
 
-/// 主页卡片：前六项默认开启，后三项为可选图表。
+/// 主页卡片：前六项默认开启，其余为可选图表。
 enum HomeCard {
   overview,
   heatmap,
@@ -14,6 +14,7 @@ enum HomeCard {
   weekly,
   capability,
   insight,
+  projects,
 }
 
 extension HomeCardMeta on HomeCard {
@@ -40,6 +41,8 @@ extension HomeCardMeta on HomeCard {
         return '能力投入分布';
       case HomeCard.insight:
         return '本周规律';
+      case HomeCard.projects:
+        return '项目进展';
     }
   }
 
@@ -66,15 +69,19 @@ extension HomeCardMeta on HomeCard {
         return '近 30 天完成任务的能力占比';
       case HomeCard.insight:
         return '最近一条复盘规律卡与验证次数';
+      case HomeCard.projects:
+        return '进行中的项目、阶段与任务完成情况';
     }
   }
 
-  bool get defaultEnabled => index < 6 || this == HomeCard.insight;
+  bool get defaultEnabled =>
+      index < 6 || this == HomeCard.insight || this == HomeCard.projects;
 
   bool get isChart =>
       this == HomeCard.trend ||
       this == HomeCard.weekly ||
-      this == HomeCard.capability;
+      this == HomeCard.capability ||
+      this == HomeCard.projects;
 }
 
 /// 卡片尺寸：影响内边距与桌面端是否跨两列。

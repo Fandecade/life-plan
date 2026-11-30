@@ -12,6 +12,10 @@ class SyncApi {
   String _baseUrl;
   static const Duration _timeout = Duration(seconds: 20);
 
+  /// 与本地 `SchemaUpgrade.currentVersion` 保持一致；
+  /// 旧客户端不携带该字段时服务端按 1 处理并拒绝写入。
+  static const int schemaVersion = 2;
+
   String get baseUrl => _baseUrl;
 
   set baseUrl(String value) => _baseUrl = value.trim();
@@ -121,6 +125,7 @@ class SyncApi {
       token: token,
       body: <String, dynamic>{
         'device_id': deviceId,
+        'schema_version': schemaVersion,
         'changes': <Map<String, dynamic>>[
           for (final SyncChange change in changes) change.toJson(),
         ],
